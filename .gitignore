@@ -2,7 +2,9 @@
 
 #Fichiers de configuration locaux.env
 *.env
-
+.dart_tool/
+build/
+.flutter-plugins-dependencies
 
 
 
