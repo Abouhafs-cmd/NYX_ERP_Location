@@ -11,7 +11,7 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController();
+  final _usernameController = TextEditingController();
   final _passwordController = TextEditingController();
 
   final AuthService _authService = AuthService();
@@ -21,23 +21,19 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _usernameController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
 
   Future<void> _login() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+    if (!_formKey.currentState!.validate()) return;
 
-    setState(() {
-      _isLoading = true;
-    });
+    setState(() => _isLoading = true);
 
     try {
       final success = await _authService.login(
-        email: _emailController.text.trim(),
+        email: _usernameController.text.trim(),
         password: _passwordController.text,
       );
 
@@ -48,7 +44,7 @@ class _LoginPageState extends State<LoginPage> {
           content: Text(
             success
                 ? 'Connexion reussie.'
-                : 'Authentification non disponible pour le moment.',
+                : 'Nom utilisateur ou mot de passe incorrect.',
           ),
         ),
       );
@@ -62,9 +58,7 @@ class _LoginPageState extends State<LoginPage> {
       );
     } finally {
       if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
+        setState(() => _isLoading = false);
       }
     }
   }
@@ -99,7 +93,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Bienvenue ! Connectez-vous a votre compte.',
+                      'Connectez-vous a votre espace professionnel.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 14,
@@ -107,33 +101,30 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                     const SizedBox(height: 40),
+
                     const Text(
-                      'Adresse e-mail',
+                      "Nom d'utilisateur",
                       style: TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 8),
                     TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
+                      controller: _usernameController,
+                      keyboardType: TextInputType.text,
                       decoration: InputDecoration(
-                        hintText: 'exemple@email.com',
-                        prefixIcon: const Icon(Icons.email_outlined),
+                        hintText: 'Votre nom utilisateur',
+                        prefixIcon: const Icon(Icons.person_outline),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) {
-                          return 'Veuillez saisir votre e-mail';
-                        }
-                        if (!RegExp(
-                          r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                        ).hasMatch(value.trim())) {
-                          return 'Adresse e-mail invalide';
+                          return "Veuillez saisir votre nom d'utilisateur";
                         }
                         return null;
                       },
                     ),
+
                     const SizedBox(height: 20),
                     const Text(
                       'Mot de passe',
@@ -166,12 +157,10 @@ class _LoginPageState extends State<LoginPage> {
                         if (value == null || value.isEmpty) {
                           return 'Veuillez saisir votre mot de passe';
                         }
-                        if (value.length < 6) {
-                          return 'Minimum 6 caracteres';
-                        }
                         return null;
                       },
                     ),
+
                     const SizedBox(height: 28),
                     SizedBox(
                       height: 52,
@@ -195,22 +184,6 @@ class _LoginPageState extends State<LoginPage> {
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    TextButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Inscription a developper prochainement.',
-                            ),
-                          ),
-                        );
-                      },
-                      child: const Text(
-                        'Creer un compte',
-                        style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
