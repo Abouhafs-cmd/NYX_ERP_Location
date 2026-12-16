@@ -145,10 +145,15 @@ void main() {
   Future<EtatDeal> etatEnBase(int id) async =>
       (await DealRepository().lireParId(id))!.etat;
 
-  Future<int> creerEmploye(String nom, {required bool p4}) =>
+  Future<int> creerEmploye(String nom,
+          {bool p4 = false, bool p1 = false}) =>
       UtilisateurRepository().inserer(Utilisateur(
-          nomUtilisateur: nom, motDePasseHash: 'x', nomComplet: nom,
-          role: Role.employe, p4AnnulerDeal: p4));
+          nomUtilisateur: nom,
+          motDePasseHash: 'x',
+          nomComplet: nom,
+          role: Role.employe,
+          p4AnnulerDeal: p4,
+          p1Montants: p1));
 
   test('transitions : seules celles de RG-08 sont permises', () {
     service.verifierTransition(EtatDeal.reservee, EtatDeal.enCours);
@@ -219,5 +224,79 @@ void main() {
     await service.annuler(id, uId);
     expect(() => service.transformerEnLocation(id),
         throwsA(isA<TransitionInterditeException>()));
+  });
+    // ----- M5 : retour du véhicule -----
+
+  /// Crée une réservation, la transforme en location et renvoie son id.
+  Future<int> louer(int debut, int fin) async {
+    final id = await reserver(debut, fin);
+    await service.transformerEnLocation(id);
+    return id;
+  }
+
+  test('retour : le Deal passe à Terminée avec ses informations', () async {
+    final id = await louer(20, 22);
+    await service.enregistrerRetour(id, 12000,
+        utilisateurId: uId, dateRetour: d(22, 9), note: 'RAS');
+
+    final deal = (await DealRepository().lireParId(id))!;
+    expect(deal.etat, EtatDeal.terminee);
+    expect(deal.kmRetour, 12000);
+    expect(deal.noteRetour, 'RAS');
+    expect(deal.dateRetourReelle, d(22, 9));
+    expect(deal.retourPar, uId);
+  });
+
+  test('retour : le kilométrage du véhicule est mis à jour', () async {
+    final id = await louer(20, 22);
+    await service.enregistrerRetour(id, 15000, utilisateurId: uId);
+    final v = (await VehiculeRepository().lireParId(vehicule.id!))!;
+    expect(v.kilometrage, 15000);
+  });
+
+  test('retour : le véhicule redevient disponible', () async {
+    final id = await louer(20, 22);
+    final dispo = DisponibiliteService();
+    expect(await dispo.estDisponible(vehicule.id!, d(21), d(23)), false);
+    await service.enregistrerRetour(id, 100, utilisateurId: uId);
+    expect(await dispo.estDisponible(vehicule.id!, d(21), d(23)), true);
+  });
+
+  test('retour : une réservation ne peut pas être rendue', () async {
+    final id = await reserver(20, 22);
+    expect(() => service.enregistrerRetour(id, 100, utilisateurId: uId),
+        throwsA(isA<TransitionInterditeException>()));
+    expect(await etatEnBase(id), EtatDeal.reservee);
+  });
+
+  test('retour : un Deal déjà terminé ne peut pas être rendu deux fois',
+      () async {
+    final id = await louer(20, 22);
+    await service.enregistrerRetour(id, 100, utilisateurId: uId);
+    expect(() => service.enregistrerRetour(id, 200, utilisateurId: uId),
+        throwsA(isA<TransitionInterditeException>()));
+  });
+
+  test('retour : les frais sont ignorés sans P1', () async {
+    final id = await louer(20, 22);
+    final emp = await creerEmploye('sansP1');
+    await service.enregistrerRetour(id, 100,
+        utilisateurId: emp, fraisSupplementaires: 150);
+    expect((await DealRepository().lireParId(id))!.fraisSupplementaires, 0);
+  });
+
+  test('retour : les frais sont enregistrés avec P1', () async {
+    final id = await louer(20, 22);
+    final emp = await creerEmploye('avecP1', p1: true);
+    await service.enregistrerRetour(id, 100,
+        utilisateurId: emp, fraisSupplementaires: 150);
+    expect((await DealRepository().lireParId(id))!.fraisSupplementaires, 150);
+  });
+
+  test('retour : un kilométrage négatif est refusé', () async {
+    final id = await louer(20, 22);
+    expect(() => service.enregistrerRetour(id, -5, utilisateurId: uId),
+        throwsArgumentError);
+    expect(await etatEnBase(id), EtatDeal.enCours);
   });
 }

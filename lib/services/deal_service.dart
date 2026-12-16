@@ -8,6 +8,7 @@ import '../database/database_helper.dart';
 import 'exceptions.dart';
 import 'package:sqflite/sqflite.dart';
 import '../models/utilisateur.dart';
+import '../models/outils_db.dart';
 
 class DealService {
   final TarificationService _tarification;
@@ -165,6 +166,65 @@ class DealService {
         {'etat': etatVersDb(EtatDeal.annulee)},
         where: 'id = ?',
         whereArgs: [dealId],
+      );
+    });
+  }
+    /// Enregistre le retour d'un Deal En cours (RG-21).
+  /// Sans la permission P1, [fraisSupplementaires] est ignoré (reste à 0).
+  Future<void> enregistrerRetour(
+    int dealId,
+    int kmRetour, {
+    required int utilisateurId,
+    DateTime? dateRetour,
+    String? note,
+    double fraisSupplementaires = 0,
+  }) async {
+    if (kmRetour < 0) {
+      throw ArgumentError('Le kilométrage ne peut pas être négatif.');
+    }
+    if (fraisSupplementaires < 0) {
+      throw ArgumentError('Les frais supplémentaires ne peuvent pas être négatifs.');
+    }
+
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      final lignes =
+          await txn.query('deal', where: 'id = ?', whereArgs: [dealId]);
+      if (lignes.isEmpty) throw ArgumentError('Deal introuvable : $dealId');
+      final deal = Deal.fromMap(lignes.first);
+
+      // Seul un Deal En cours peut être rendu (RG-08, RG-21)
+      verifierTransition(deal.etat, EtatDeal.terminee);
+
+      final users = await txn.query('utilisateur',
+          where: 'id = ?', whereArgs: [utilisateurId]);
+      if (users.isEmpty) throw PermissionRefuseeException();
+      final user = Utilisateur.fromMap(users.first);
+      if (!user.actif) throw PermissionRefuseeException();
+
+      // Frais supplémentaires : réservés à P1 (l'administrateur a tout)
+      final peutSaisirFrais = user.estAdmin || user.p1Montants;
+      final frais = peutSaisirFrais ? fraisSupplementaires : 0.0;
+
+      await txn.update(
+        'deal',
+        {
+          'etat': etatVersDb(EtatDeal.terminee),
+          'date_retour_reelle': dateVersDb(dateRetour ?? DateTime.now()),
+          'km_retour': kmRetour,
+          'note_retour': note,
+          'frais_supplementaires': frais,
+          'retour_par': utilisateurId,
+        },
+        where: 'id = ?',
+        whereArgs: [dealId],
+      );
+
+      await txn.update(
+        'vehicule',
+        {'kilometrage': kmRetour},
+        where: 'id = ?',
+        whereArgs: [deal.vehiculeId],
       );
     });
   }
