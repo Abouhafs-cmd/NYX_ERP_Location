@@ -91,4 +91,45 @@ void main() {
   test('véhicule inexistant : indisponible', () async {
     expect(await service.estDisponible(999, d(20), d(22)), false);
   });
+    // ----- vehiculesPourPeriode -----
+
+  Future<StatutVehicule> statutDe(int id, DateTime debut, DateTime fin) async {
+    final liste = await service.vehiculesPourPeriode(debut, fin);
+    return liste.firstWhere((x) => x.vehicule.id == id).statut;
+  }
+
+  test('statut : véhicule sans Deal = disponible', () async {
+    expect(await statutDe(vId, d(20), d(22)), StatutVehicule.disponible);
+  });
+
+  test('statut : Deal réservé = réservé', () async {
+    await creerDeal(d(20), d(22));
+    expect(await statutDe(vId, d(20), d(22)), StatutVehicule.reserve);
+  });
+
+  test('statut : Deal en cours = loué', () async {
+    await creerDeal(d(20), d(22), etat: EtatDeal.enCours);
+    expect(await statutDe(vId, d(21), d(23)), StatutVehicule.loue);
+  });
+
+  test('statut : indisponible à la main passe avant le reste', () async {
+    await creerDeal(d(20), d(22), etat: EtatDeal.enCours);
+    await db.update('vehicule', {'indisponible': 1},
+        where: 'id = ?', whereArgs: [vId]);
+    expect(await statutDe(vId, d(20), d(22)), StatutVehicule.indisponible);
+  });
+
+  test('statut : un Deal hors de la période ne compte pas', () async {
+    await creerDeal(d(20), d(22), etat: EtatDeal.enCours);
+    expect(await statutDe(vId, d(25), d(27)), StatutVehicule.disponible);
+  });
+
+  test('un véhicule archivé n\'est pas listé', () async {
+    final archiveId = await VehiculeRepository().inserer(Vehicule(
+        marque: 'Fiat', modele: 'Panda', immatriculation: '2-B-2',
+        annee: 2018, tarifJournalier: 200, archive: true));
+    final liste = await service.vehiculesPourPeriode(d(20), d(22));
+    expect(liste.any((x) => x.vehicule.id == archiveId), false);
+    expect(liste.length, 1); // seulement le véhicule de test
+  });
 }

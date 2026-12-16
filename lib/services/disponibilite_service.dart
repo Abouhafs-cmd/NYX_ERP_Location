@@ -1,5 +1,8 @@
 import 'package:sqflite/sqflite.dart';
 import '../database/database_helper.dart';
+import '../models/enums.dart';
+import '../models/vehicule.dart';
+import '../models/vehicule_statut.dart';
 
 class DisponibiliteService {
   /// Vrai si le véhicule peut être loué entre [debut] et [fin].
@@ -46,5 +49,46 @@ class DisponibiliteService {
     }
     final r = await db.rawQuery(sql, args);
     return (Sqflite.firstIntValue(r) ?? 0) == 0;
+  }
+    /// Tous les véhicules non archivés, avec leur statut sur la période.
+  Future<List<VehiculeStatut>> vehiculesPourPeriode(
+    DateTime debut,
+    DateTime fin, {
+    DatabaseExecutor? executor,
+  }) async {
+    final db = executor ?? await DatabaseHelper.instance.database;
+
+    final lignes = await db.query('vehicule', where: 'archive = 0');
+    final vehicules = lignes.map(Vehicule.fromMap).toList();
+
+    // Les Deals Réservée ou En cours qui chevauchent la période
+    final deals = await db.query(
+      'deal',
+      columns: ['vehicule_id', 'etat'],
+      where: "etat IN ('RESERVEE', 'EN_COURS') "
+          'AND date_debut < ? AND date_fin > ?',
+      whereArgs: [fin.toIso8601String(), debut.toIso8601String()],
+    );
+
+    // vehicule_id -> les états de ses Deals sur la période
+    final etats = <int, Set<String>>{};
+    for (final d in deals) {
+      etats.putIfAbsent(d['vehicule_id'] as int, () => {}).add(d['etat'] as String);
+    }
+
+    return vehicules.map((v) {
+      final e = etats[v.id] ?? <String>{};
+      StatutVehicule statut;
+      if (v.indisponible) {
+        statut = StatutVehicule.indisponible;
+      } else if (e.contains('EN_COURS')) {
+        statut = StatutVehicule.loue;
+      } else if (e.contains('RESERVEE')) {
+        statut = StatutVehicule.reserve;
+      } else {
+        statut = StatutVehicule.disponible;
+      }
+      return VehiculeStatut(v, statut);
+    }).toList();
   }
 }
