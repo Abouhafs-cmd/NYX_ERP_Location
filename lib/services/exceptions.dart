@@ -21,3 +21,11 @@ class CinExistantException implements Exception {
   @override
   String toString() => message;
 }
+
+class PermissionRefuseeException implements Exception {
+  final String message;
+  PermissionRefuseeException(
+      [this.message = 'Vous n\'avez pas la permission d\'effectuer cette action.']);
+  @override
+  String toString() => message;
+}

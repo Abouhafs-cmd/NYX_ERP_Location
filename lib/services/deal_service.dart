@@ -6,6 +6,8 @@ import 'disponibilite_service.dart';
 import 'tarification_service.dart';
 import '../database/database_helper.dart';
 import 'exceptions.dart';
+import 'package:sqflite/sqflite.dart';
+import '../models/utilisateur.dart';
 
 class DealService {
   final TarificationService _tarification;
@@ -48,7 +50,16 @@ class DealService {
   }
     /// Alertes non bloquantes à afficher avant d'officialiser (RG-07, RG-10).
   /// [totalPaye] : somme des paiements déjà enregistrés pour ce Deal.
-  List<String> alertes(Deal deal, Client client, {double totalPaye = 0}) {
+  /// Alertes non bloquantes à afficher avant d'officialiser (RG-07, RG-10).
+  /// [totalPaye] : somme des paiements déjà enregistrés pour ce Deal.
+  /// [pourLocation] : vrai quand on transforme une réservation en location
+  /// (le Deal est encore à l'état Réservée à ce moment-là).
+  List<String> alertes(
+    Deal deal,
+    Client client, {
+    double totalPaye = 0,
+    bool pourLocation = false,
+  }) {
     final messages = <String>[];
 
     // RG-07 : le permis expire avant la fin prévue
@@ -56,8 +67,8 @@ class DealService {
       messages.add('Le permis du client expire avant la fin de la location.');
     }
 
-    // RG-10 : location sans paiement intégral
-    if (deal.etat == EtatDeal.enCours &&
+    // RG-10 : location (ou transformation en location) sans paiement intégral
+    if ((deal.etat == EtatDeal.enCours || pourLocation) &&
         totalPaye < deal.montantTotal + deal.fraisSupplementaires) {
       messages.add('Le paiement intégral n\'est pas encore enregistré.');
     }
@@ -86,5 +97,75 @@ class DealService {
       return Deal.fromMap(lignes.first);
     });
   }
-  
+    /// Transitions autorisées (RG-08). Terminée et Annulée sont finales.
+  static const Map<EtatDeal, Set<EtatDeal>> _transitionsAutorisees = {
+    EtatDeal.reservee: {EtatDeal.enCours, EtatDeal.annulee},
+    EtatDeal.enCours: {EtatDeal.terminee},
+  };
+
+  static String _libelle(EtatDeal e) {
+    switch (e) {
+      case EtatDeal.reservee: return 'Réservée';
+      case EtatDeal.enCours:  return 'En cours';
+      case EtatDeal.terminee: return 'Terminée';
+      case EtatDeal.annulee:  return 'Annulée';
+    }
+  }
+
+  /// Lance TransitionInterditeException si le passage n'est pas autorisé.
+  void verifierTransition(EtatDeal de, EtatDeal vers) {
+    final permis = _transitionsAutorisees[de] ?? const <EtatDeal>{};
+    if (!permis.contains(vers)) {
+      throw TransitionInterditeException(
+          'Impossible de passer de « ${_libelle(de)} » à « ${_libelle(vers)} ».');
+    }
+  }
+    /// Lit l'état actuel d'un Deal (à utiliser dans une transaction).
+  Future<EtatDeal> _etatActuel(DatabaseExecutor txn, int dealId) async {
+    final r = await txn.query('deal',
+        columns: ['etat'], where: 'id = ?', whereArgs: [dealId]);
+    if (r.isEmpty) throw ArgumentError('Deal introuvable : $dealId');
+    return etatDepuisDb(r.first['etat'] as String);
+  }
+
+  /// Réservée -> En cours : le client récupère le véhicule (RG-08, RG-10).
+  Future<void> transformerEnLocation(int dealId) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      final etat = await _etatActuel(txn, dealId);
+      verifierTransition(etat, EtatDeal.enCours);
+      await txn.update(
+        'deal',
+        {'etat': etatVersDb(EtatDeal.enCours)},
+        where: 'id = ?',
+        whereArgs: [dealId],
+      );
+    });
+  }
+
+  /// Réservée -> Annulée, réservé aux utilisateurs ayant P4 (RG-11).
+  /// L'administrateur a toutes les permissions (RG-25).
+  Future<void> annuler(int dealId, int utilisateurId) async {
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      final lignes = await txn.query('utilisateur',
+          where: 'id = ?', whereArgs: [utilisateurId]);
+      if (lignes.isEmpty) throw PermissionRefuseeException();
+      final user = Utilisateur.fromMap(lignes.first);
+      if (!user.actif || !(user.estAdmin || user.p4AnnulerDeal)) {
+        throw PermissionRefuseeException(
+            'Seul un employé disposant de la permission d\'annulation '
+            'peut annuler une réservation.');
+      }
+
+      final etat = await _etatActuel(txn, dealId);
+      verifierTransition(etat, EtatDeal.annulee);
+      await txn.update(
+        'deal',
+        {'etat': etatVersDb(EtatDeal.annulee)},
+        where: 'id = ?',
+        whereArgs: [dealId],
+      );
+    });
+  }
 }

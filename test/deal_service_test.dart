@@ -11,6 +11,7 @@ import 'package:nyx_erp_location/models/vehicule.dart';
 import 'package:nyx_erp_location/services/deal_service.dart';
 import 'package:nyx_erp_location/services/exceptions.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:nyx_erp_location/services/disponibilite_service.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -131,5 +132,92 @@ void main() {
     final relu = await DealRepository().lireParId(enregistre.id!);
     expect(relu!.tarifJournalier, 300);
     expect(relu.montantTotal, 600);
+  });
+    // ----- M3 : transitions, transformation, annulation -----
+
+  Future<int> reserver(int debut, int fin) async =>
+      (await service.officialiser(service.preparer(
+              vehicule: vehicule, client: client,
+              debut: d(debut), fin: d(fin),
+              utilisateurId: uId, locationDirecte: false)))
+          .id!;
+
+  Future<EtatDeal> etatEnBase(int id) async =>
+      (await DealRepository().lireParId(id))!.etat;
+
+  Future<int> creerEmploye(String nom, {required bool p4}) =>
+      UtilisateurRepository().inserer(Utilisateur(
+          nomUtilisateur: nom, motDePasseHash: 'x', nomComplet: nom,
+          role: Role.employe, p4AnnulerDeal: p4));
+
+  test('transitions : seules celles de RG-08 sont permises', () {
+    service.verifierTransition(EtatDeal.reservee, EtatDeal.enCours);
+    service.verifierTransition(EtatDeal.reservee, EtatDeal.annulee);
+    service.verifierTransition(EtatDeal.enCours, EtatDeal.terminee);
+
+    expect(() => service.verifierTransition(EtatDeal.terminee, EtatDeal.enCours),
+        throwsA(isA<TransitionInterditeException>()));
+    expect(() => service.verifierTransition(EtatDeal.annulee, EtatDeal.reservee),
+        throwsA(isA<TransitionInterditeException>()));
+    expect(() => service.verifierTransition(EtatDeal.enCours, EtatDeal.annulee),
+        throwsA(isA<TransitionInterditeException>()));
+    expect(() => service.verifierTransition(EtatDeal.reservee, EtatDeal.terminee),
+        throwsA(isA<TransitionInterditeException>()));
+  });
+
+  test('transformer : Réservée devient En cours', () async {
+    final id = await reserver(20, 22);
+    await service.transformerEnLocation(id);
+    expect(await etatEnBase(id), EtatDeal.enCours);
+  });
+
+  test('transformer deux fois est refusé', () async {
+    final id = await reserver(20, 22);
+    await service.transformerEnLocation(id);
+    expect(() => service.transformerEnLocation(id),
+        throwsA(isA<TransitionInterditeException>()));
+  });
+
+  test('annuler : l\'administrateur peut annuler une réservation', () async {
+    final id = await reserver(20, 22);
+    await service.annuler(id, uId);
+    expect(await etatEnBase(id), EtatDeal.annulee);
+  });
+
+  test('annuler : un employé sans P4 est refusé', () async {
+    final id = await reserver(20, 22);
+    final emp = await creerEmploye('emp1', p4: false);
+    expect(() => service.annuler(id, emp),
+        throwsA(isA<PermissionRefuseeException>()));
+    expect(await etatEnBase(id), EtatDeal.reservee);
+  });
+
+  test('annuler : un employé avec P4 peut annuler', () async {
+    final id = await reserver(20, 22);
+    final emp = await creerEmploye('emp2', p4: true);
+    await service.annuler(id, emp);
+    expect(await etatEnBase(id), EtatDeal.annulee);
+  });
+
+  test('annuler : une location En cours ne peut pas être annulée', () async {
+    final id = await reserver(20, 22);
+    await service.transformerEnLocation(id);
+    expect(() => service.annuler(id, uId),
+        throwsA(isA<TransitionInterditeException>()));
+  });
+
+  test('annuler libère le véhicule', () async {
+    final id = await reserver(20, 22);
+    final dispo = DisponibiliteService();
+    expect(await dispo.estDisponible(vehicule.id!, d(20), d(22)), false);
+    await service.annuler(id, uId);
+    expect(await dispo.estDisponible(vehicule.id!, d(20), d(22)), true);
+  });
+
+  test('un Deal annulé ne peut plus être transformé', () async {
+    final id = await reserver(20, 22);
+    await service.annuler(id, uId);
+    expect(() => service.transformerEnLocation(id),
+        throwsA(isA<TransitionInterditeException>()));
   });
 }
