@@ -1,8 +1,36 @@
-
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'
+    show databaseFactoryFfi, sqfliteFfiInit;
+
 import 'presentation/pages/login_page.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialisation de SQLite pour Windows et Linux.
+  final isDesktop =
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux);
+
+  if (isDesktop) {
+    sqfliteFfiInit();
+
+    databaseFactory = databaseFactoryFfi;
+
+    // Stockage permanent de la base de données.
+    final appDirectory = await getApplicationSupportDirectory();
+
+    await databaseFactory.setDatabasesPath(
+      p.join(appDirectory.path, 'databases'),
+    );
+  }
+
   runApp(const MyApp());
 }
 

@@ -1,36 +1,103 @@
-class AuthService {
-  // Connexion temporaire : en attente de la base de données.
-  Future<bool> login({
-    required String email,
-    required String password,
-  }) async {
-    if (email.trim().isEmpty || password.isEmpty) {
-      return false;
-    }
+import 'dart:convert';
 
-    // TODO: Connecter avec la base de données.
-    return false;
+import 'package:dbcrypt/dbcrypt.dart';
+
+import '../database/utilisateur_repository.dart';
+import '../models/enums.dart';
+import '../models/utilisateur.dart';
+
+class AuthService {
+  AuthService({UtilisateurRepository? repository})
+      : _repository = repository ?? UtilisateurRepository();
+
+  final UtilisateurRepository _repository;
+  final DBCrypt _bcrypt = DBCrypt();
+
+  Utilisateur? _currentUser;
+
+  Utilisateur? get currentUser => _currentUser;
+
+  /// Vérifie si le premier administrateur doit encore être créé.
+  Future<bool> needsInitialAdmin() {
+    return _repository.estVide();
   }
 
-  // Inscription temporaire : en attente de la base de données.
-  Future<bool> register({
-    required String fullName,
-    required String email,
+  /// Connexion d'un administrateur ou d'un employé.
+  Future<Utilisateur?> login({
+    required String username,
     required String password,
-    required String cin,
   }) async {
-    if (fullName.trim().isEmpty ||
-        email.trim().isEmpty ||
-        password.isEmpty ||
-        cin.trim().isEmpty) {
-      return false;
+    if (username.trim().isEmpty || password.isEmpty) {
+      return null;
     }
 
-    // TODO: Connecter avec la base de données.
-    return false;
+    final utilisateur = await _repository.lireParNom(username.trim());
+
+    if (utilisateur == null || !utilisateur.actif) {
+      return null;
+    }
+
+    bool motDePasseValide;
+
+    try {
+      motDePasseValide = _bcrypt.checkpw(
+        password,
+        utilisateur.motDePasseHash,
+      );
+    } catch (_) {
+      // Hash invalide ou format non reconnu.
+      return null;
+    }
+
+    if (!motDePasseValide) {
+      return null;
+    }
+
+    _currentUser = utilisateur;
+    return utilisateur;
+  }
+
+  /// Crée le premier administrateur avec un mot de passe BCrypt.
+  Future<int> createInitialAdmin({
+    required String username,
+    required String fullName,
+    required String password,
+  }) async {
+    final nomUtilisateur = username.trim();
+    final nomComplet = fullName.trim();
+
+    if (nomUtilisateur.isEmpty || nomComplet.isEmpty) {
+      throw ArgumentError('Veuillez remplir tous les champs.');
+    }
+
+    if (password.length < 12) {
+      throw ArgumentError(
+        'Le mot de passe doit contenir au moins 12 caractères.',
+      );
+    }
+
+    if (utf8.encode(password).length > 72) {
+      throw ArgumentError(
+        'Le mot de passe dépasse la limite de 72 octets de BCrypt.',
+      );
+    }
+
+    final hash = _bcrypt.hashpw(
+      password,
+      _bcrypt.gensalt(),
+    );
+
+    final admin = Utilisateur(
+      nomUtilisateur: nomUtilisateur,
+      motDePasseHash: hash,
+      nomComplet: nomComplet,
+      role: Role.admin,
+    );
+
+    return _repository.insererPremierAdmin(admin);
   }
 
   Future<void> logout() async {
-    // TODO: Supprimer la session utilisateur.
+    _currentUser = null;
   }
 }
