@@ -6,15 +6,18 @@ class PaiementService {
 
   PaiementService(this.db, {required this.peutGererPaiements});
 
+  /// Utilise la transaction du Deal lorsqu'elle est fournie.
   Future<void> enregistrer(
     int dealId,
     double montant,
     String mode,
-    int userId,
-  ) async {
+    int userId, {
+    Transaction? transaction,
+  }) async {
     verifierMontant(montant);
 
-    final deal = await db.query(
+    final DatabaseExecutor executor = transaction ?? db;
+    final deal = await executor.query(
       'deal',
       columns: ['id'],
       where: 'id = ?',
@@ -26,7 +29,7 @@ class PaiementService {
       throw StateError('Deal introuvable');
     }
 
-    await db.insert('paiement', {
+    await executor.insert('paiement', {
       'deal_id': dealId,
       'enregistre_par': userId,
       'montant': montant,
@@ -133,6 +136,7 @@ class PaiementService {
     if (valeur == 'espèces' || valeur == 'especes') {
       return 'ESPECES';
     }
+
     if (valeur == 'carte') {
       return 'CARTE';
     }
