@@ -1,30 +1,28 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
 import 'package:nyx_erp_location/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('NYX ERP Location displays login when admin exists', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(MyApp(needsInitialAdminCheck: () async => false));
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('NYX ERP Location'), findsOneWidget);
+    expect(find.text("Nom d'utilisateur"), findsOneWidget);
+    expect(find.text('Se connecter'), findsOneWidget);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('NYX ERP Location displays initial admin setup', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(MyApp(needsInitialAdminCheck: () async => true));
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('NYX ERP Location'), findsOneWidget);
+    expect(find.text('Configuration initiale'), findsOneWidget);
+    expect(find.text('Créer le compte administrateur'), findsOneWidget);
   });
 }
