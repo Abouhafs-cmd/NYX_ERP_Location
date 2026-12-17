@@ -5,6 +5,7 @@ import '../../models/enums.dart';
 import '../../models/utilisateur.dart';
 import '../../models/vehicule.dart';
 import '../../models/vehicule_statut.dart';
+import '../../screens/liste_deals_screen_reel.dart';
 import '../../services/disponibilite_service.dart';
 import '../../services/tarification_service.dart';
 import 'creation_deal_page.dart';
@@ -134,6 +135,19 @@ class _AccueilPageState extends State<AccueilPage> {
         backgroundColor: Colors.green,
       ),
     );
+  }
+
+  Future<void> _ouvrirListeDeals() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ListeDealsScreenReel(utilisateur: widget.utilisateur),
+      ),
+    );
+
+    if (!mounted) return;
+
+    _actualiser();
   }
 
   String _statutLabel(StatutVehicule statut) {
@@ -482,6 +496,11 @@ class _AccueilPageState extends State<AccueilPage> {
       appBar: AppBar(
         title: const Text('NYX ERP Location'),
         actions: [
+          IconButton(
+            tooltip: 'Liste des Deals',
+            onPressed: _ouvrirListeDeals,
+            icon: const Icon(Icons.list_alt),
+          ),
           IconButton(
             tooltip: 'Actualiser',
             onPressed: _actualiser,
