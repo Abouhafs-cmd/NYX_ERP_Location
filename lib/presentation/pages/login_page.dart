@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/auth_service.dart';
+import 'accueil_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -44,15 +45,20 @@ class _LoginPageState extends State<LoginPage> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            utilisateur != null
-                ? 'Connexion reussie. Bienvenue ${utilisateur.nomComplet}.'
-                : 'Nom utilisateur ou mot de passe incorrect.',
+      if (utilisateur == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Nom utilisateur ou mot de passe incorrect.'),
+            backgroundColor: Colors.red,
           ),
-          backgroundColor:
-              utilisateur != null ? Colors.green : Colors.red,
+        );
+
+        return;
+      }
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => AccueilPage(utilisateur: utilisateur),
         ),
       );
     } catch (e) {
@@ -60,9 +66,7 @@ class _LoginPageState extends State<LoginPage> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-            'Une erreur est survenue lors de la connexion.',
-          ),
+          content: Text('Une erreur est survenue lors de la connexion.'),
           backgroundColor: Colors.red,
         ),
       );
@@ -109,7 +113,7 @@ class _LoginPageState extends State<LoginPage> {
                     const SizedBox(height: 8),
 
                     Text(
-                      'Connectez-vous a votre espace professionnel.',
+                      'Connectez-vous à votre espace professionnel.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 14,
@@ -121,9 +125,7 @@ class _LoginPageState extends State<LoginPage> {
 
                     const Text(
                       "Nom d'utilisateur",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
 
                     const SizedBox(height: 8),
@@ -134,9 +136,7 @@ class _LoginPageState extends State<LoginPage> {
                       textInputAction: TextInputAction.next,
                       decoration: InputDecoration(
                         hintText: 'Votre nom utilisateur',
-                        prefixIcon: const Icon(
-                          Icons.person_outline,
-                        ),
+                        prefixIcon: const Icon(Icons.person_outline),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
@@ -154,9 +154,7 @@ class _LoginPageState extends State<LoginPage> {
 
                     const Text(
                       'Mot de passe',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: TextStyle(fontWeight: FontWeight.w600),
                     ),
 
                     const SizedBox(height: 8),
@@ -172,9 +170,7 @@ class _LoginPageState extends State<LoginPage> {
                       },
                       decoration: InputDecoration(
                         hintText: 'Votre mot de passe',
-                        prefixIcon: const Icon(
-                          Icons.lock_outline,
-                        ),
+                        prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           icon: Icon(
                             _obscurePassword
