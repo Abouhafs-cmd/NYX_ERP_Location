@@ -17,6 +17,7 @@ class DealScreenReel extends StatelessWidget {
     required this.fin,
     required this.utilisateurId,
     required this.locationDirecte,
+    this.retournerDealEnregistre = false,
   });
 
   final Client client;
@@ -26,10 +27,12 @@ class DealScreenReel extends StatelessWidget {
   final int utilisateurId;
   final bool locationDirecte;
 
+  /// Renvoie le Deal enregistré à la page appelante.
+  final bool retournerDealEnregistre;
+
   @override
   Widget build(BuildContext context) {
     final dealService = DealService();
-
     final brouillon = dealService.preparer(
       vehicule: vehicule,
       client: client,
@@ -50,12 +53,22 @@ class DealScreenReel extends StatelessWidget {
       estLocation: locationDirecte,
       calculerAlertes: (totalPaye) =>
           dealService.alertes(brouillon, client, totalPaye: totalPaye),
-      onOfficialiser: (paiements) => enregistrerDealEtPaiements(
-        dealService: dealService,
-        brouillon: brouillon,
-        client: client,
-        paiements: paiements,
-      ),
+      onOfficialiser: (paiements) async {
+        final deal = await _enregistrerDealAvecPaiements(
+          dealService: dealService,
+          brouillon: brouillon,
+          client: client,
+          paiements: paiements,
+        );
+
+        if (retournerDealEnregistre &&
+            context.mounted &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          Navigator.of(context).pop<Deal>(deal);
+        }
+
+        return deal.id!;
+      },
     );
   }
 }
@@ -67,8 +80,22 @@ Future<int> enregistrerDealEtPaiements({
   required Client client,
   required List<PaiementBrouillon> paiements,
 }) async {
-  final db = await DatabaseHelper.instance.database;
+  final deal = await _enregistrerDealAvecPaiements(
+    dealService: dealService,
+    brouillon: brouillon,
+    client: client,
+    paiements: paiements,
+  );
+  return deal.id!;
+}
 
+Future<Deal> _enregistrerDealAvecPaiements({
+  required DealService dealService,
+  required Deal brouillon,
+  required Client client,
+  required List<PaiementBrouillon> paiements,
+}) async {
+  final db = await DatabaseHelper.instance.database;
   final paiementService = PaiementService(
     db,
     peutGererPaiements: (utilisateurId) async {
@@ -79,17 +106,15 @@ Future<int> enregistrerDealEtPaiements({
         whereArgs: [utilisateurId],
         limit: 1,
       );
-
       if (utilisateurs.isEmpty) return false;
 
       final utilisateur = utilisateurs.single;
       return utilisateur['role'] == 'ADMIN' || utilisateur['p2_paiements'] == 1;
     },
   );
-
   final permisIgnore = client.expirationPermis.isBefore(brouillon.dateFin);
 
-  final enregistre = await dealService.officialiser(
+  return dealService.officialiser(
     brouillon,
     enregistrerPaiements: (txn, dealId) async {
       if (permisIgnore) {
@@ -112,6 +137,4 @@ Future<int> enregistrerDealEtPaiements({
       }
     },
   );
-
-  return enregistre.id!;
 }
