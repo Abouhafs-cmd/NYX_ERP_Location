@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../models/deal.dart';
 import '../../models/enums.dart';
 import '../../models/utilisateur.dart';
+import '../../models/vehicule.dart';
 import '../../models/vehicule_statut.dart';
 import '../../services/disponibilite_service.dart';
 import '../../services/tarification_service.dart';
+import 'creation_deal_page.dart';
 
 class AccueilPage extends StatefulWidget {
   const AccueilPage({super.key, required this.utilisateur});
@@ -34,7 +37,6 @@ class _AccueilPageState extends State<AccueilPage> {
     final today = DateTime.now();
 
     _debut = DateTime(today.year, today.month, today.day);
-
     _fin = _debut.add(const Duration(days: 1));
 
     _vehiculesFuture = _chargerVehicules();
@@ -53,7 +55,6 @@ class _AccueilPageState extends State<AccueilPage> {
 
   Future<void> _choisirDebut() async {
     final today = DateTime.now();
-
     final minimumDate = DateTime(today.year, today.month, today.day);
 
     final picked = await showDatePicker(
@@ -108,6 +109,31 @@ class _AccueilPageState extends State<AccueilPage> {
       _selectedVehicleId = null;
       _vehiculesFuture = _chargerVehicules();
     });
+  }
+
+  Future<void> _ouvrirCreationDeal(Vehicule vehicule) async {
+    final dealEnregistre = await Navigator.push<Deal>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CreationDealPage(
+          vehicule: vehicule,
+          utilisateur: widget.utilisateur,
+          debut: _debut,
+          fin: _fin,
+        ),
+      ),
+    );
+
+    if (!mounted || dealEnregistre == null) return;
+
+    _actualiser();
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Contrat créé avec succès.'),
+        backgroundColor: Colors.green,
+      ),
+    );
   }
 
   String _statutLabel(StatutVehicule statut) {
@@ -212,9 +238,7 @@ class _AccueilPageState extends State<AccueilPage> {
                   color: Colors.blue,
                 ),
               ),
-
               const SizedBox(width: 14),
-
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -242,9 +266,7 @@ class _AccueilPageState extends State<AccueilPage> {
                   ],
                 ),
               ),
-
               const SizedBox(width: 8),
-
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -298,8 +320,10 @@ class _AccueilPageState extends State<AccueilPage> {
       return const SizedBox.shrink();
     }
 
+    final vehicule = selected.vehicule;
+
     final montant = _tarificationService.calculerMontant(
-      selected.vehicule.tarifJournalier,
+      vehicule.tarifJournalier,
       _debut,
       _fin,
     );
@@ -321,26 +345,15 @@ class _AccueilPageState extends State<AccueilPage> {
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
-
             Text(
-              '${selected.vehicule.marque} '
-              '${selected.vehicule.modele}',
+              '${vehicule.marque} ${vehicule.modele}',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-
             const SizedBox(height: 8),
-
-            Text(
-              'Du ${_formatDate(_debut)} '
-              'au ${_formatDate(_fin)}',
-            ),
-
+            Text('Du ${_formatDate(_debut)} au ${_formatDate(_fin)}'),
             const SizedBox(height: 12),
-
             const Divider(),
-
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -358,12 +371,27 @@ class _AccueilPageState extends State<AccueilPage> {
                 ),
               ],
             ),
-
             const SizedBox(height: 6),
-
             Text(
               'Estimation provisoire, hors frais supplémentaires.',
               style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () => _ouvrirCreationDeal(vehicule),
+                icon: const Icon(Icons.description_outlined),
+                label: const Text('Créer un contrat'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  backgroundColor: Colors.blue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -436,11 +464,8 @@ class _AccueilPageState extends State<AccueilPage> {
               'sur ${vehicules.length}',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-
             const SizedBox(height: 14),
-
             ...vehicules.map(_buildVehicleCard),
-
             if (_selectedVehicleId != null) ...[
               const SizedBox(height: 12),
               _buildSelectedVehicle(vehicules),
@@ -477,33 +502,25 @@ class _AccueilPageState extends State<AccueilPage> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
-
               const SizedBox(height: 6),
-
               Text(
                 widget.utilisateur.estAdmin
                     ? 'Espace Administrateur'
                     : 'Espace Employé',
                 style: TextStyle(color: Colors.grey.shade600),
               ),
-
               const SizedBox(height: 28),
-
               const Text(
                 'Disponibilité des véhicules',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
               ),
-
               const SizedBox(height: 8),
-
               Text(
                 'Choisissez la période de location pour consulter '
                 'les véhicules disponibles.',
                 style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
               ),
-
               const SizedBox(height: 18),
-
               Row(
                 children: [
                   _buildDateSelector(
@@ -519,9 +536,7 @@ class _AccueilPageState extends State<AccueilPage> {
                   ),
                 ],
               ),
-
               const SizedBox(height: 28),
-
               _buildVehicleList(),
             ],
           ),
