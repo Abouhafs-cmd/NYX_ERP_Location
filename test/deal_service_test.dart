@@ -12,6 +12,8 @@ import 'package:nyx_erp_location/services/deal_service.dart';
 import 'package:nyx_erp_location/services/exceptions.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:nyx_erp_location/services/disponibilite_service.dart';
+import 'package:nyx_erp_location/models/deal.dart';
+
 
 void main() {
   sqfliteFfiInit();
@@ -298,5 +300,115 @@ void main() {
     expect(() => service.enregistrerRetour(id, -5, utilisateurId: uId),
         throwsArgumentError);
     expect(await etatEnBase(id), EtatDeal.enCours);
+  });
+    // ----- M4 : modifier les dates et corriger le montant -----
+
+  Future<Deal> dealEnBase(int id) async =>
+      (await DealRepository().lireParId(id))!;
+
+  test('modifier : prolonger une réservation recalcule le montant', () async {
+    final id = await reserver(20, 22);
+    final deal = await service.modifierDates(id, d(20), d(24));
+    expect(deal.dateFin, d(24));
+    expect(deal.montantTotal, 1200); // 4 jours × 300
+    expect(deal.dateFinInitiale, d(22)); // la fin d'origine est conservée
+  });
+
+  test('modifier : prolonger une location en cours', () async {
+    final id = await louer(20, 22);
+    final deal = await service.modifierDates(id, d(20), d(23));
+    expect(deal.montantTotal, 900);
+    expect(deal.etat, EtatDeal.enCours);
+  });
+
+  test('modifier : le tarif figé du Deal est utilisé (RG-15)', () async {
+    final id = await reserver(20, 22);
+    await db.update('vehicule', {'tarif_journalier': 500},
+        where: 'id = ?', whereArgs: [vehicule.id]);
+    final deal = await service.modifierDates(id, d(20), d(23));
+    expect(deal.montantTotal, 900); // 3 × 300, pas 3 × 500
+  });
+
+  test('modifier : un chevauchement est refusé', () async {
+    await reserver(20, 22);
+    final b = await reserver(23, 25);
+    expect(() => service.modifierDates(b, d(21), d(25)),
+        throwsA(isA<ChevauchementException>()));
+    expect((await dealEnBase(b)).dateDebut, d(23)); // inchangé
+  });
+
+  test('modifier : prolonger une location se heurte à la réservation suivante',
+      () async {
+    final a = await louer(20, 22);
+    await reserver(22, 24);
+    expect(() => service.modifierDates(a, d(20), d(23)),
+        throwsA(isA<ChevauchementException>()));
+  });
+
+  test('modifier : le début d\'une location en cours ne peut pas changer',
+      () async {
+    final id = await louer(20, 22);
+    expect(() => service.modifierDates(id, d(21), d(23)),
+        throwsA(isA<TransitionInterditeException>()));
+  });
+
+  test('modifier : un Deal terminé ne peut plus être modifié', () async {
+    final id = await louer(20, 22);
+    await service.enregistrerRetour(id, 100, utilisateurId: uId);
+    expect(() => service.modifierDates(id, d(20), d(24)),
+        throwsA(isA<TransitionInterditeException>()));
+  });
+
+  test('modifier : fin avant début refusée', () async {
+    final id = await reserver(20, 22);
+    expect(() => service.modifierDates(id, d(22), d(20)), throwsArgumentError);
+  });
+
+  test('modifier : le recalcul remplace une correction manuelle', () async {
+    final id = await reserver(20, 22);
+    await service.corrigerMontant(id, 999, utilisateurId: uId);
+    final deal = await service.modifierDates(id, d(20), d(23));
+    expect(deal.montantTotal, 900);
+    expect(deal.montantModifie, false);
+    expect(deal.montantModifiePar, isNull);
+  });
+
+  test('corriger : un employé avec P1 modifie le montant et reste identifiable',
+      () async {
+    final id = await reserver(20, 22);
+    final emp = await creerEmploye('p1', p1: true);
+    await service.corrigerMontant(id, 450, utilisateurId: emp);
+    final deal = await dealEnBase(id);
+    expect(deal.montantTotal, 450);
+    expect(deal.montantModifie, true);
+    expect(deal.montantModifiePar, emp);
+    expect(deal.montantModifieLe, isNotNull);
+  });
+
+  test('corriger : un employé sans P1 est refusé', () async {
+    final id = await reserver(20, 22);
+    final emp = await creerEmploye('sansP1');
+    expect(() => service.corrigerMontant(id, 450, utilisateurId: emp),
+        throwsA(isA<PermissionRefuseeException>()));
+    expect((await dealEnBase(id)).montantTotal, 600); // inchangé
+  });
+
+  test('corriger : l\'administrateur peut corriger', () async {
+    final id = await reserver(20, 22);
+    await service.corrigerMontant(id, 500, utilisateurId: uId);
+    expect((await dealEnBase(id)).montantTotal, 500);
+  });
+
+  test('corriger : un Deal terminé ne peut plus être corrigé', () async {
+    final id = await louer(20, 22);
+    await service.enregistrerRetour(id, 100, utilisateurId: uId);
+    expect(() => service.corrigerMontant(id, 500, utilisateurId: uId),
+        throwsA(isA<TransitionInterditeException>()));
+  });
+
+  test('corriger : un montant négatif est refusé', () async {
+    final id = await reserver(20, 22);
+    expect(() => service.corrigerMontant(id, -10, utilisateurId: uId),
+        throwsArgumentError);
   });
 }
