@@ -47,11 +47,18 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'NYX ERP Location',
+
+      // Compatibilité avec les widgets Flutter Material.
+      builder: (context, child) {
+        return MaterialUiCompatibilityBridge(child: child!);
+      },
+
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue),
         scaffoldBackgroundColor: const Color(0xFFF5F7FA),
       ),
+
       home: AppEntryPage(needsInitialAdminCheck: needsInitialAdminCheck),
     );
   }
