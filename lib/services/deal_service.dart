@@ -342,4 +342,37 @@ class DealService {
       );
     });
   }
+    // ----- Indicateurs calculés (jamais stockés) -----
+
+  /// RG-12 : réservation dont la date de début est dépassée.
+  bool reservationEnRetard(Deal deal, {DateTime? maintenant}) =>
+      deal.etat == EtatDeal.reservee &&
+      deal.dateDebut.isBefore(maintenant ?? DateTime.now());
+
+  /// RG-22 : location En cours dont la fin prévue est dépassée.
+  bool locationEnRetard(Deal deal, {DateTime? maintenant}) =>
+      deal.etat == EtatDeal.enCours &&
+      deal.dateFin.isBefore(maintenant ?? DateTime.now());
+
+  /// RG-22 : durée du retard.
+  /// - location En cours : jusqu'à maintenant ;
+  /// - Deal terminé : jusqu'au retour réel ;
+  /// - sinon, ou s'il n'y a pas de retard : zéro.
+  Duration dureeRetard(Deal deal, {DateTime? maintenant}) {
+    DateTime? reference;
+    if (deal.etat == EtatDeal.enCours) {
+      reference = maintenant ?? DateTime.now();
+    } else if (deal.etat == EtatDeal.terminee) {
+      reference = deal.dateRetourReelle;
+    }
+    if (reference == null || !reference.isAfter(deal.dateFin)) {
+      return Duration.zero;
+    }
+    return reference.difference(deal.dateFin);
+  }
+
+  /// RG-19 : solde = montant + frais supplémentaires - paiements non annulés.
+  /// [totalPaye] : somme des paiements non annulés du Deal.
+  double calculerSolde(Deal deal, double totalPaye) =>
+      deal.montantTotal + deal.fraisSupplementaires - totalPaye;
 }
