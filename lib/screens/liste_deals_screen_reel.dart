@@ -13,6 +13,7 @@ Future<List<LigneDeal>> chargerListeDeals() async {
     SELECT d.*,
            c.prenom AS client_prenom,
            c.nom AS client_nom,
+           c.expiration_permis AS client_expiration_permis,
            v.marque AS vehicule_marque,
            v.modele AS vehicule_modele,
            v.immatriculation AS vehicule_immatriculation
@@ -26,6 +27,9 @@ Future<List<LigneDeal>> chargerListeDeals() async {
     for (final ligne in lignes)
       LigneDeal(
         deal: Deal.fromMap(ligne),
+        expirationPermis: DateTime.parse(
+          ligne['client_expiration_permis'] as String,
+        ),
         client: '${ligne['client_prenom']} ${ligne['client_nom']}',
         vehicule:
             '${ligne['vehicule_marque']} ${ligne['vehicule_modele']}'
@@ -63,6 +67,13 @@ class ListeDealsScreenReel extends StatelessWidget {
           ),
         ),
       ),
+      onModifierDates: (ligne, periode, {required bool permisIgnore}) =>
+          DealService().modifierDates(
+            ligne.deal.id!,
+            periode.start,
+            periode.end,
+            permisIgnore: permisIgnore,
+          ),
       onAnnuler: peutAnnuler
           ? (ligne) => DealService().annuler(ligne.deal.id!, utilisateurId)
           : null,

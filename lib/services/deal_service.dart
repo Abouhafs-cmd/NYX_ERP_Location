@@ -286,11 +286,13 @@ class DealService {
   /// Pour un Deal En cours, seule la date de fin peut changer (prolongation).
   /// Le montant est recalculé avec le tarif figé (RG-15) ; il remplace
   /// une éventuelle correction manuelle (RG-16).
+  /// [permisIgnore] trace la confirmation malgré l'alerte de permis (RG-07).
   Future<Deal> modifierDates(
     int dealId,
     DateTime nouveauDebut,
-    DateTime nouvelleFin,
-  ) async {
+    DateTime nouvelleFin, {
+    bool permisIgnore = false,
+  }) async {
     if (!nouvelleFin.isAfter(nouveauDebut)) {
       throw ArgumentError('La date de fin doit être après la date de début.');
     }
@@ -336,6 +338,7 @@ class DealService {
           'montant_modifie': 0,
           'montant_modifie_par': null,
           'montant_modifie_le': null,
+          if (permisIgnore) 'permis_ignore': 1,
         },
         where: 'id = ?',
         whereArgs: [dealId],

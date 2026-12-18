@@ -12,11 +12,13 @@ class LigneDeal {
     required this.deal,
     required this.client,
     required this.vehicule,
+    this.expirationPermis,
   });
 
   final Deal deal;
   final String client;
   final String vehicule;
+  final DateTime? expirationPermis;
 }
 
 void main() {
@@ -152,11 +154,17 @@ class ListeDealsScreen extends StatefulWidget {
     required this.charger,
     this.onRetour,
     this.onAnnuler,
+    this.onModifierDates,
   });
 
   final Future<List<LigneDeal>> Function() charger;
   final Future<bool?> Function(BuildContext context, LigneDeal ligne)? onRetour;
   final Future<void> Function(LigneDeal ligne)? onAnnuler;
+  final Future<Deal> Function(
+    LigneDeal ligne,
+    DateTimeRange periode, {
+    required bool permisIgnore,
+  })? onModifierDates;
 
   @override
   State<ListeDealsScreen> createState() => _ListeDealsScreenState();
@@ -291,6 +299,31 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
     }
   }
 
+  Future<void> _ouvrirModificationDates(LigneDeal ligne) async {
+    final modifier = widget.onModifierDates;
+    if (modifier == null || _actionEnCours) return;
+
+    setState(() => _actionEnCours = true);
+    try {
+      final deal = await showDialog<Deal>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _DialogueModificationDates(
+          ligne: ligne,
+          enregistrer: (periode, permisIgnore) =>
+              modifier(ligne, periode, permisIgnore: permisIgnore),
+        ),
+      );
+      if (!mounted || deal == null) return;
+      _rafraichir();
+      _message(
+        'Dates enregistrées. Montant : ${deal.montantTotal.toStringAsFixed(2)} DH.',
+      );
+    } finally {
+      if (mounted) setState(() => _actionEnCours = false);
+    }
+  }
+
   Widget _carte(LigneDeal ligne) {
     final deal = ligne.deal;
     final couleur = _couleur(deal.etat);
@@ -298,6 +331,10 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
         deal.etat == EtatDeal.enCours && widget.onRetour != null;
     final annulationPossible =
         deal.etat == EtatDeal.reservee && widget.onAnnuler != null;
+    final datesModifiables =
+        (deal.etat == EtatDeal.reservee || deal.etat == EtatDeal.enCours) &&
+        deal.id != null &&
+        widget.onModifierDates != null;
 
     return Card(
       child: Padding(
@@ -331,6 +368,17 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
                         ? null
                         : () => _ouvrirRetour(ligne),
                     child: const Text('Retour du véhicule'),
+                  ),
+                if (datesModifiables)
+                  TextButton(
+                    onPressed: _actionEnCours
+                        ? null
+                        : () => _ouvrirModificationDates(ligne),
+                    child: Text(
+                      deal.etat == EtatDeal.enCours
+                          ? 'Prolonger'
+                          : 'Modifier les dates',
+                    ),
                   ),
                 if (annulationPossible)
                   TextButton(
@@ -426,6 +474,194 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DialogueModificationDates extends StatefulWidget {
+  const _DialogueModificationDates({
+    required this.ligne,
+    required this.enregistrer,
+  });
+
+  final LigneDeal ligne;
+  final Future<Deal> Function(DateTimeRange periode, bool permisIgnore)
+      enregistrer;
+
+  @override
+  State<_DialogueModificationDates> createState() =>
+      _DialogueModificationDatesState();
+}
+
+class _DialogueModificationDatesState
+    extends State<_DialogueModificationDates> {
+  final _formatDate = DateFormat('dd/MM/yyyy HH:mm');
+  late DateTime _debut;
+  late DateTime _fin;
+  bool _enregistrement = false;
+  String? _erreur;
+
+  bool get _permisExpire {
+    final expiration = widget.ligne.expirationPermis;
+    return expiration != null && expiration.isBefore(_fin);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _debut = widget.ligne.deal.dateDebut;
+    _fin = widget.ligne.deal.dateFin;
+  }
+
+  String _date(DateTime date) => _formatDate.format(date.toLocal());
+
+  Future<void> _choisirDateHeure({required bool debut}) async {
+    final initiale = (debut ? _debut : _fin).toLocal();
+    final premierJour = DateTime(1900);
+    final dernierJour = DateTime(2100, 12, 31);
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initiale,
+      firstDate: initiale.isBefore(premierJour) ? initiale : premierJour,
+      lastDate: initiale.isAfter(dernierJour) ? initiale : dernierJour,
+      helpText: debut ? 'Date de début' : 'Date de fin',
+    );
+    if (!mounted || date == null) return;
+
+    final heureInitiale = TimeOfDay.fromDateTime(initiale);
+    final heure = await showTimePicker(
+      context: context,
+      initialTime: heureInitiale,
+      helpText: debut ? 'Heure de début' : 'Heure de fin',
+    );
+    if (!mounted || heure == null) return;
+    if (DateUtils.isSameDay(date, initiale) && heure == heureInitiale) return;
+
+    final selection = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      heure.hour,
+      heure.minute,
+    );
+    setState(() {
+      if (debut) {
+        _debut = selection;
+      } else {
+        _fin = selection;
+      }
+      _erreur = null;
+    });
+  }
+
+  Future<void> _enregistrer() async {
+    if (_enregistrement) return;
+
+    setState(() {
+      _enregistrement = true;
+      _erreur = null;
+    });
+    try {
+      final deal = await widget.enregistrer(
+        DateTimeRange(start: _debut, end: _fin),
+        _permisExpire,
+      );
+      if (mounted) Navigator.of(context).pop<Deal>(deal);
+    } catch (erreur) {
+      if (!mounted) return;
+      setState(() {
+        _erreur = switch (erreur) {
+          ChevauchementException() =>
+            'Ce véhicule est indisponible sur la nouvelle période.',
+          TransitionInterditeException() =>
+            'Ce Deal a changé d’état. Actualisez la liste.',
+          ArgumentError(:final message) =>
+            message?.toString() ?? 'Vérifiez la période saisie.',
+          _ => 'Impossible d’enregistrer les nouvelles dates.',
+        };
+      });
+    } finally {
+      if (mounted) setState(() => _enregistrement = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final deal = widget.ligne.deal;
+    final debutModifiable = deal.etat == EtatDeal.reservee;
+    final datesValides = _fin.isAfter(_debut);
+    final datesModifiees =
+        !_debut.isAtSameMomentAs(deal.dateDebut) ||
+        !_fin.isAtSameMomentAs(deal.dateFin);
+    final erreur = datesValides
+        ? _erreur
+        : 'La date de fin doit être après la date de début.';
+
+    return PopScope<Deal>(
+      canPop: !_enregistrement,
+      child: AlertDialog(
+        title: Text(debutModifiable ? 'Modifier les dates' : 'Prolonger le Deal'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (debutModifiable)
+                OutlinedButton.icon(
+                  onPressed: _enregistrement
+                      ? null
+                      : () => _choisirDateHeure(debut: true),
+                  icon: const Icon(Icons.calendar_month),
+                  label: Text('Début : ${_date(_debut)}'),
+                )
+              else
+                Text('Début : ${_date(_debut)}'),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _enregistrement
+                    ? null
+                    : () => _choisirDateHeure(debut: false),
+                icon: const Icon(Icons.calendar_month),
+                label: Text('Fin : ${_date(_fin)}'),
+              ),
+              const SizedBox(height: 8),
+              const Text('Le montant du Deal sera recalculé.'),
+              if (_permisExpire) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Le permis du client expire avant la nouvelle fin.',
+                  style: TextStyle(color: Colors.deepOrange.shade800),
+                ),
+              ],
+              if (erreur != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  erreur,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _enregistrement ? null : () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: _enregistrement || !datesValides || !datesModifiees
+                ? null
+                : _enregistrer,
+            child: Text(
+              _enregistrement
+                  ? 'Enregistrement…'
+                  : _permisExpire
+                  ? 'Enregistrer malgré l’alerte'
+                  : 'Enregistrer',
+            ),
+          ),
+        ],
       ),
     );
   }
