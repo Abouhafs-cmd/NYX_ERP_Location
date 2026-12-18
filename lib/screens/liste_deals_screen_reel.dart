@@ -55,6 +55,7 @@ class ListeDealsScreenReel extends StatelessWidget {
     }
 
     final peutAnnuler = utilisateur.estAdmin || utilisateur.p4AnnulerDeal;
+    final peutCorrigerMontant = utilisateur.estAdmin || utilisateur.p1Montants;
 
     return ListeDealsScreen(
       charger: chargerListeDeals,
@@ -74,6 +75,13 @@ class ListeDealsScreenReel extends StatelessWidget {
             periode.end,
             permisIgnore: permisIgnore,
           ),
+      onCorrigerMontant: peutCorrigerMontant
+          ? (ligne, montant) => DealService().corrigerMontant(
+              ligne.deal.id!,
+              montant,
+              utilisateurId: utilisateurId,
+            )
+          : null,
       onAnnuler: peutAnnuler
           ? (ligne) => DealService().annuler(ligne.deal.id!, utilisateurId)
           : null,

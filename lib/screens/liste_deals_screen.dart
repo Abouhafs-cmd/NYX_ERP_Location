@@ -155,6 +155,7 @@ class ListeDealsScreen extends StatefulWidget {
     this.onRetour,
     this.onAnnuler,
     this.onModifierDates,
+    this.onCorrigerMontant,
   });
 
   final Future<List<LigneDeal>> Function() charger;
@@ -165,6 +166,8 @@ class ListeDealsScreen extends StatefulWidget {
     DateTimeRange periode, {
     required bool permisIgnore,
   })? onModifierDates;
+  final Future<void> Function(LigneDeal ligne, double montant)?
+      onCorrigerMontant;
 
   @override
   State<ListeDealsScreen> createState() => _ListeDealsScreenState();
@@ -324,6 +327,28 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
     }
   }
 
+  Future<void> _ouvrirCorrectionMontant(LigneDeal ligne) async {
+    final corriger = widget.onCorrigerMontant;
+    if (corriger == null || _actionEnCours) return;
+
+    setState(() => _actionEnCours = true);
+    try {
+      final montant = await showDialog<double>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _DialogueCorrectionMontant(
+          montantActuel: ligne.deal.montantTotal,
+          enregistrer: (montant) => corriger(ligne, montant),
+        ),
+      );
+      if (!mounted || montant == null) return;
+      _rafraichir();
+      _message('Montant corrigé : ${montant.toStringAsFixed(2)} DH.');
+    } finally {
+      if (mounted) setState(() => _actionEnCours = false);
+    }
+  }
+
   Widget _carte(LigneDeal ligne) {
     final deal = ligne.deal;
     final couleur = _couleur(deal.etat);
@@ -331,10 +356,9 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
         deal.etat == EtatDeal.enCours && widget.onRetour != null;
     final annulationPossible =
         deal.etat == EtatDeal.reservee && widget.onAnnuler != null;
-    final datesModifiables =
+    final dealModifiable =
         (deal.etat == EtatDeal.reservee || deal.etat == EtatDeal.enCours) &&
-        deal.id != null &&
-        widget.onModifierDates != null;
+        deal.id != null;
 
     return Card(
       child: Padding(
@@ -369,7 +393,7 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
                         : () => _ouvrirRetour(ligne),
                     child: const Text('Retour du véhicule'),
                   ),
-                if (datesModifiables)
+                if (dealModifiable && widget.onModifierDates != null)
                   TextButton(
                     onPressed: _actionEnCours
                         ? null
@@ -379,6 +403,13 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
                           ? 'Prolonger'
                           : 'Modifier les dates',
                     ),
+                  ),
+                if (dealModifiable && widget.onCorrigerMontant != null)
+                  TextButton(
+                    onPressed: _actionEnCours
+                        ? null
+                        : () => _ouvrirCorrectionMontant(ligne),
+                    child: const Text('Corriger le montant'),
                   ),
                 if (annulationPossible)
                   TextButton(
@@ -660,6 +691,121 @@ class _DialogueModificationDatesState
                   ? 'Enregistrer malgré l’alerte'
                   : 'Enregistrer',
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DialogueCorrectionMontant extends StatefulWidget {
+  const _DialogueCorrectionMontant({
+    required this.montantActuel,
+    required this.enregistrer,
+  });
+
+  final double montantActuel;
+  final Future<void> Function(double montant) enregistrer;
+
+  @override
+  State<_DialogueCorrectionMontant> createState() =>
+      _DialogueCorrectionMontantState();
+}
+
+class _DialogueCorrectionMontantState
+    extends State<_DialogueCorrectionMontant> {
+  static final _formatMontant = RegExp(r'^\d+(\.\d{1,2})?$');
+  late final TextEditingController _controleMontant;
+  bool _enregistrement = false;
+  String? _erreur;
+
+  @override
+  void initState() {
+    super.initState();
+    _controleMontant = TextEditingController(
+      text: widget.montantActuel.toStringAsFixed(2),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controleMontant.dispose();
+    super.dispose();
+  }
+
+  Future<void> _enregistrer() async {
+    if (_enregistrement) return;
+
+    final saisie = _controleMontant.text.trim().replaceAll(',', '.');
+    final montant = double.tryParse(saisie);
+    if (montant == null || !montant.isFinite || !_formatMontant.hasMatch(saisie)) {
+      setState(() {
+        _erreur = 'Saisissez un montant positif ou nul, avec 2 décimales au maximum.';
+      });
+      return;
+    }
+    if (montant.toStringAsFixed(2) == widget.montantActuel.toStringAsFixed(2)) {
+      setState(() => _erreur = 'Saisissez un montant différent.');
+      return;
+    }
+
+    setState(() {
+      _enregistrement = true;
+      _erreur = null;
+    });
+    try {
+      await widget.enregistrer(montant);
+      if (mounted) Navigator.of(context).pop<double>(montant);
+    } catch (erreur) {
+      if (!mounted) return;
+      setState(() {
+        _erreur = switch (erreur) {
+          PermissionRefuseeException() =>
+            'La permission P1 est requise pour corriger le montant.',
+          TransitionInterditeException() =>
+            'Ce Deal a changé d’état. Actualisez la liste.',
+          ArgumentError(:final message) =>
+            message?.toString() ?? 'Vérifiez le montant saisi.',
+          _ => 'Impossible de corriger le montant.',
+        };
+      });
+    } finally {
+      if (mounted) setState(() => _enregistrement = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope<double>(
+      canPop: !_enregistrement,
+      child: AlertDialog(
+        title: const Text('Corriger le montant'),
+        content: SizedBox(
+          width: 320,
+          child: TextField(
+            controller: _controleMontant,
+            enabled: !_enregistrement,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onSubmitted: (_) => _enregistrer(),
+            onChanged: (_) {
+              if (_erreur != null) setState(() => _erreur = null);
+            },
+            decoration: InputDecoration(
+              labelText: 'Nouveau montant (DH)',
+              errorText: _erreur,
+              errorMaxLines: 3,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _enregistrement ? null : () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: _enregistrement ? null : _enregistrer,
+            child: Text(_enregistrement ? 'Enregistrement…' : 'Enregistrer'),
           ),
         ],
       ),
