@@ -282,4 +282,151 @@ class DealService {
       );
     });
   }
+    /// Modifie les dates d'un Deal Réservée ou En cours (RG-13).
+  /// Pour un Deal En cours, seule la date de fin peut changer (prolongation).
+  /// Le montant est recalculé avec le tarif figé (RG-15) ; il remplace
+  /// une éventuelle correction manuelle (RG-16).
+  Future<Deal> modifierDates(
+    int dealId,
+    DateTime nouveauDebut,
+    DateTime nouvelleFin,
+  ) async {
+    if (!nouvelleFin.isAfter(nouveauDebut)) {
+      throw ArgumentError('La date de fin doit être après la date de début.');
+    }
+
+    final db = await DatabaseHelper.instance.database;
+    return db.transaction<Deal>((txn) async {
+      final lignes =
+          await txn.query('deal', where: 'id = ?', whereArgs: [dealId]);
+      if (lignes.isEmpty) throw ArgumentError('Deal introuvable : $dealId');
+      final deal = Deal.fromMap(lignes.first);
+
+      if (deal.etat != EtatDeal.reservee && deal.etat != EtatDeal.enCours) {
+        throw TransitionInterditeException(
+            'Seul un Deal Réservée ou En cours peut être modifié.');
+      }
+      if (deal.etat == EtatDeal.enCours && nouveauDebut != deal.dateDebut) {
+        throw TransitionInterditeException(
+            'Pour une location en cours, seule la date de fin peut changer.');
+      }
+
+      // RG-01 : on ignore le Deal lui-même, sinon il se bloquerait
+      final libre = await _disponibilite.estDisponible(
+        deal.vehiculeId,
+        nouveauDebut,
+        nouvelleFin,
+        ignorerDealId: dealId,
+        executor: txn,
+      );
+      if (!libre) {
+        throw ChevauchementException(
+            'Ce véhicule n\'est pas disponible sur la nouvelle période.');
+      }
+
+      final montant = _tarification.calculerMontant(
+          deal.tarifJournalier, nouveauDebut, nouvelleFin);
+
+      await txn.update(
+        'deal',
+        {
+          'date_debut': dateVersDb(nouveauDebut),
+          'date_fin': dateVersDb(nouvelleFin),
+          'montant_total': montant,
+          'montant_modifie': 0,
+          'montant_modifie_par': null,
+          'montant_modifie_le': null,
+        },
+        where: 'id = ?',
+        whereArgs: [dealId],
+      );
+
+      final relu =
+          await txn.query('deal', where: 'id = ?', whereArgs: [dealId]);
+      return Deal.fromMap(relu.first);
+    });
+  }
+
+  /// Correction manuelle du montant, réservée à P1 (RG-16).
+  /// L'auteur et la date sont enregistrés dans le Deal.
+  /// Réservé aux Deals Réservée ou En cours, comme la modification des dates.
+  Future<void> corrigerMontant(
+    int dealId,
+    double nouveauMontant, {
+    required int utilisateurId,
+  }) async {
+    if (nouveauMontant < 0) {
+      throw ArgumentError('Le montant ne peut pas être négatif.');
+    }
+
+    final db = await DatabaseHelper.instance.database;
+    await db.transaction((txn) async {
+      // 1. Permission P1 (l'administrateur a toutes les permissions)
+      final users = await txn.query('utilisateur',
+          where: 'id = ?', whereArgs: [utilisateurId]);
+      if (users.isEmpty) throw PermissionRefuseeException();
+      final user = Utilisateur.fromMap(users.first);
+      if (!user.actif || !(user.estAdmin || user.p1Montants)) {
+        throw PermissionRefuseeException(
+            'Seul un employé disposant de la permission P1 '
+            'peut modifier un montant.');
+      }
+
+      // 2. Le Deal doit être Réservée ou En cours
+      final lignes =
+          await txn.query('deal', where: 'id = ?', whereArgs: [dealId]);
+      if (lignes.isEmpty) throw ArgumentError('Deal introuvable : $dealId');
+      final deal = Deal.fromMap(lignes.first);
+      if (deal.etat != EtatDeal.reservee && deal.etat != EtatDeal.enCours) {
+        throw TransitionInterditeException(
+            'Seul le montant d\'un Deal Réservée ou En cours peut être corrigé.');
+      }
+
+      // 3. Enregistrement avec traçabilité
+      await txn.update(
+        'deal',
+        {
+          'montant_total': nouveauMontant,
+          'montant_modifie': 1,
+          'montant_modifie_par': utilisateurId,
+          'montant_modifie_le': dateVersDb(DateTime.now()),
+        },
+        where: 'id = ?',
+        whereArgs: [dealId],
+      );
+    });
+  }
+    // ----- Indicateurs calculés (jamais stockés) -----
+
+  /// RG-12 : réservation dont la date de début est dépassée.
+  bool reservationEnRetard(Deal deal, {DateTime? maintenant}) =>
+      deal.etat == EtatDeal.reservee &&
+      deal.dateDebut.isBefore(maintenant ?? DateTime.now());
+
+  /// RG-22 : location En cours dont la fin prévue est dépassée.
+  bool locationEnRetard(Deal deal, {DateTime? maintenant}) =>
+      deal.etat == EtatDeal.enCours &&
+      deal.dateFin.isBefore(maintenant ?? DateTime.now());
+
+  /// RG-22 : durée du retard.
+  /// - location En cours : jusqu'à maintenant ;
+  /// - Deal terminé : jusqu'au retour réel ;
+  /// - sinon, ou s'il n'y a pas de retard : zéro.
+  Duration dureeRetard(Deal deal, {DateTime? maintenant}) {
+    DateTime? reference;
+    if (deal.etat == EtatDeal.enCours) {
+      reference = maintenant ?? DateTime.now();
+    } else if (deal.etat == EtatDeal.terminee) {
+      reference = deal.dateRetourReelle;
+    }
+    if (reference == null || !reference.isAfter(deal.dateFin)) {
+      return Duration.zero;
+    }
+    return reference.difference(deal.dateFin);
+  }
+
+  /// RG-19 : solde = montant + frais supplémentaires - paiements non annulés.
+  /// [totalPaye] : somme des paiements non annulés du Deal.
+  double calculerSolde(Deal deal, double totalPaye) =>
+      deal.montantTotal + deal.fraisSupplementaires - totalPaye;
 }
