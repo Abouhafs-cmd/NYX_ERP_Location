@@ -6,6 +6,7 @@ class PaiementService {
 
   PaiementService(this.db, {required this.peutGererPaiements});
 
+  /// Enregistre un paiement après vérification de la permission P2.
   /// Utilise la transaction du Deal lorsqu'elle est fournie.
   Future<void> enregistrer(
     int dealId,
@@ -16,7 +17,11 @@ class PaiementService {
   }) async {
     verifierMontant(montant);
 
+    // Vérifier les droits avant tout enregistrement.
+    await verifierPermission(userId);
+
     final DatabaseExecutor executor = transaction ?? db;
+
     final deal = await executor.query(
       'deal',
       columns: ['id'],

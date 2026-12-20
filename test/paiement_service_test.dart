@@ -21,13 +21,13 @@ void main() {
       ),
     );
 
-    // Deux employés de test. Seul le premier a la permission P2.
+    // Deux employes de test. Seul le premier a la permission P2.
     for (final id in [1, 2]) {
       await db.insert('utilisateur', {
         'id': id,
         'nom_utilisateur': 'employe_test_$id',
         'mot_de_passe_hash': 'hash-test-$id',
-        'nom_complet': 'Employé test $id',
+        'nom_complet': 'Employe test $id',
         'role': 'EMPLOYE',
         'p2_paiements': id == 1 ? 1 : 0,
       });
@@ -35,7 +35,7 @@ void main() {
 
     await db.insert('vehicule', {
       'id': 1,
-      'marque': 'Démo',
+      'marque': 'Demo',
       'modele': 'Test',
       'immatriculation': 'DEMO-1',
       'annee': 2025,
@@ -89,7 +89,7 @@ void main() {
   });
 
   test('Enregistrer plusieurs paiements', () async {
-    await service.enregistrer(1, 400, 'espèces', 2);
+    await service.enregistrer(1, 400, 'especes', 1);
     await service.enregistrer(1, 200, 'carte', 1);
 
     final paiements = await service.historique(1);
@@ -107,7 +107,7 @@ void main() {
   });
 
   test('Annuler sans supprimer le paiement', () async {
-    await service.enregistrer(1, 400, 'carte', 2);
+    await service.enregistrer(1, 400, 'especes', 1);
     final id = (await service.historique(1)).single['id'] as int;
 
     await service.annuler(id, 1);
@@ -122,20 +122,20 @@ void main() {
   });
 
   test('Modifier un paiement', () async {
-    await service.enregistrer(1, 300, 'especes', 2);
+    await service.enregistrer(1, 300, 'especes', 1);
     final id = (await service.historique(1)).single['id'] as int;
 
     await service.modifier(id, 450, 'carte', 1);
 
     final paiement = (await service.historique(1)).single;
     expect(paiement['mode'], 'CARTE');
-    expect(paiement['enregistre_par'], 2);
+    expect(paiement['enregistre_par'], 1);
     expect(await service.totalPaye(1), 450.0);
     expect(await service.solde(1), 650.0);
   });
 
   test('Refuser une action sans permission P2', () async {
-    await service.enregistrer(1, 300, 'carte', 2);
+    await service.enregistrer(1, 300, 'carte', 1);
     final id = (await service.historique(1)).single['id'] as int;
 
     await expectLater(service.annuler(id, 2), throwsStateError);

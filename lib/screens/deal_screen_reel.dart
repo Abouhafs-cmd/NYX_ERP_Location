@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../database/database_helper.dart';
 import '../models/client.dart';
@@ -8,7 +8,16 @@ import '../services/deal_service.dart';
 import '../services/paiement_service.dart';
 import 'deal_screen.dart';
 
-class DealScreenReel extends StatelessWidget {
+class DealScreenReel extends StatefulWidget {
+  final Client client;
+  final Vehicule vehicule;
+  final DateTime debut;
+  final DateTime fin;
+  final int utilisateurId;
+  final bool locationDirecte;
+  final bool retournerDealEnregistre;
+  final DealService? dealService;
+
   const DealScreenReel({
     super.key,
     required this.client,
@@ -18,52 +27,62 @@ class DealScreenReel extends StatelessWidget {
     required this.utilisateurId,
     required this.locationDirecte,
     this.retournerDealEnregistre = false,
+    this.dealService,
   });
 
-  final Client client;
-  final Vehicule vehicule;
-  final DateTime debut;
-  final DateTime fin;
-  final int utilisateurId;
-  final bool locationDirecte;
+  @override
+  State<DealScreenReel> createState() => _DealScreenReelState();
+}
 
-  /// Renvoie le Deal enregistré à la page appelante.
-  final bool retournerDealEnregistre;
+class _DealScreenReelState extends State<DealScreenReel> {
+  late final DealService _dealService;
+  late final Deal _brouillon;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _dealService = widget.dealService ?? DealService();
+
+    _brouillon = _dealService.preparer(
+      vehicule: widget.vehicule,
+      client: widget.client,
+      debut: widget.debut,
+      fin: widget.fin,
+      utilisateurId: widget.utilisateurId,
+      locationDirecte: widget.locationDirecte,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final dealService = DealService();
-    final brouillon = dealService.preparer(
-      vehicule: vehicule,
-      client: client,
-      debut: debut,
-      fin: fin,
-      utilisateurId: utilisateurId,
-      locationDirecte: locationDirecte,
-    );
-
     return DealScreen(
-      client: '${client.prenom} ${client.nom}',
-      vehicule: '${vehicule.marque} ${vehicule.modele}',
-      debut: debut,
-      fin: fin,
-      expirationPermis: client.expirationPermis,
-      montant: brouillon.montantTotal,
+      client: '${widget.client.nom} ${widget.client.prenom}',
+      vehicule:
+          '${widget.vehicule.marque} ${widget.vehicule.modele} (${widget.vehicule.immatriculation})',
+      debut: widget.debut,
+      fin: widget.fin,
+      expirationPermis: widget.client.expirationPermis,
+      montant: _brouillon.montantTotal,
       totalPaye: 0,
-      estLocation: locationDirecte,
-      calculerAlertes: (totalPaye) =>
-          dealService.alertes(brouillon, client, totalPaye: totalPaye),
+      estLocation: widget.locationDirecte,
+      calculerAlertes: (totalPaye) {
+        return _dealService.alertes(
+          _brouillon,
+          widget.client,
+          totalPaye: totalPaye,
+          pourLocation: widget.locationDirecte,
+        );
+      },
       onOfficialiser: (paiements) async {
         final deal = await _enregistrerDealAvecPaiements(
-          dealService: dealService,
-          brouillon: brouillon,
-          client: client,
+          dealService: _dealService,
+          brouillon: _brouillon,
+          client: widget.client,
           paiements: paiements,
         );
 
-        if (retournerDealEnregistre &&
-            context.mounted &&
-            ModalRoute.of(context)?.isCurrent == true) {
+        if (widget.retournerDealEnregistre && context.mounted) {
           Navigator.of(context).pop<Deal>(deal);
         }
 
@@ -73,7 +92,6 @@ class DealScreenReel extends StatelessWidget {
   }
 }
 
-/// Appelé après la confirmation de l'employé.
 Future<int> enregistrerDealEtPaiements({
   required DealService dealService,
   required Deal brouillon,
@@ -86,6 +104,7 @@ Future<int> enregistrerDealEtPaiements({
     client: client,
     paiements: paiements,
   );
+
   return deal.id!;
 }
 
@@ -96,22 +115,37 @@ Future<Deal> _enregistrerDealAvecPaiements({
   required List<PaiementBrouillon> paiements,
 }) async {
   final db = await DatabaseHelper.instance.database;
+
+  var paiementAutorise = false;
+
+  if (paiements.isNotEmpty) {
+    final utilisateurs = await db.query(
+      'utilisateur',
+      columns: ['role', 'p2_paiements'],
+      where: 'id = ? AND actif = 1',
+      whereArgs: [brouillon.creePar],
+      limit: 1,
+    );
+
+    if (utilisateurs.isEmpty) {
+      throw StateError('Utilisateur inactif ou introuvable');
+    }
+
+    final utilisateur = utilisateurs.single;
+
+    paiementAutorise =
+        utilisateur['role'] == 'ADMIN' || utilisateur['p2_paiements'] == 1;
+
+    if (!paiementAutorise) {
+      throw StateError('Permission P2 requise');
+    }
+  }
+
   final paiementService = PaiementService(
     db,
-    peutGererPaiements: (utilisateurId) async {
-      final utilisateurs = await db.query(
-        'utilisateur',
-        columns: ['role', 'p2_paiements'],
-        where: 'id = ? AND actif = 1',
-        whereArgs: [utilisateurId],
-        limit: 1,
-      );
-      if (utilisateurs.isEmpty) return false;
-
-      final utilisateur = utilisateurs.single;
-      return utilisateur['role'] == 'ADMIN' || utilisateur['p2_paiements'] == 1;
-    },
+    peutGererPaiements: (_) async => paiementAutorise,
   );
+
   final permisIgnore = client.expirationPermis.isBefore(brouillon.dateFin);
 
   return dealService.officialiser(

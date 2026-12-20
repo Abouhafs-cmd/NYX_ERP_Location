@@ -33,13 +33,14 @@ void main() {
       'id': 1,
       'nom_utilisateur': 'employe_test',
       'mot_de_passe_hash': 'hash-test',
-      'nom_complet': 'Employé test',
+      'nom_complet': 'Employe test',
       'role': 'EMPLOYE',
+      'p2_paiements': 1,
     });
 
     await db.insert('vehicule', {
       'id': 1,
-      'marque': 'Démo',
+      'marque': 'Demo',
       'modele': 'Test',
       'immatriculation': 'DEMO-1',
       'annee': 2025,
@@ -81,7 +82,7 @@ void main() {
       brouillon: brouillon,
       client: client,
       paiements: const [
-        PaiementBrouillon(20000, 'Espèces'),
+        PaiementBrouillon(20000, 'especes'),
         PaiementBrouillon(30000, 'Carte'),
       ],
     );
@@ -98,7 +99,7 @@ void main() {
   });
 
   test(
-    'Un paiement invalide annule le Deal et les paiements précédents',
+    'Un paiement invalide annule le Deal et les paiements precedents',
     () async {
       await expectLater(
         enregistrerDealEtPaiements(
@@ -107,7 +108,7 @@ void main() {
           client: client,
           paiements: const [
             PaiementBrouillon(20000, 'Carte'),
-            PaiementBrouillon(0, 'Espèces'),
+            PaiementBrouillon(0, 'especes'),
           ],
         ),
         throwsArgumentError,

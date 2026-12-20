@@ -4,13 +4,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:nyx_erp_location/database/database_helper.dart';
 import 'package:nyx_erp_location/screens/retour_vehicule_screen.dart';
 import 'package:nyx_erp_location/screens/retour_vehicule_screen_reel.dart';
-import 'package:nyx_erp_location/services/paiement_service.dart';
 
 void main() {
   setUpAll(sqfliteFfiInit);
 
   test(
-    'T-10 : enregistre le retour, le kilométrage et le nouveau solde',
+    'T-10 : enregistre le retour, le kilometrage et le nouveau solde',
     () async {
       final db = await databaseFactoryFfi.openDatabase(
         inMemoryDatabasePath,
@@ -27,14 +26,14 @@ void main() {
         'id': 1,
         'nom_utilisateur': 'employe_retour',
         'mot_de_passe_hash': 'hash-test',
-        'nom_complet': 'Employé test',
+        'nom_complet': 'Employe test',
         'role': 'EMPLOYE',
         'p1_montants': 1,
       });
 
       await db.insert('vehicule', {
         'id': 1,
-        'marque': 'Démo',
+        'marque': 'Demo',
         'modele': 'Test',
         'immatriculation': 'DEMO-1',
         'annee': 2025,
@@ -67,11 +66,14 @@ void main() {
         'etat': 'EN_COURS',
       });
 
-      final paiements = PaiementService(
-        db,
-        peutGererPaiements: (_) async => false,
-      );
-      await paiements.enregistrer(1, 400, 'carte', 1);
+      await db.insert('paiement', {
+        'deal_id': 1,
+        'enregistre_par': 1,
+        'montant': 400.0,
+        'date': DateTime.now().toIso8601String(),
+        'mode': 'CARTE',
+        'annule': 0,
+      });
 
       expect(await lireSoldePourRetour(1), 600.0);
 
@@ -82,7 +84,7 @@ void main() {
         retour: RetourSaisi(
           dateRetour: dateRetour,
           kmRetour: 42350,
-          note: 'Inspection effectuée',
+          note: 'Inspection effectuee',
           fraisSupplementaires: 50,
         ),
       );
@@ -96,7 +98,7 @@ void main() {
         dateRetour.toUtc(),
       );
       expect(deal['km_retour'], 42350);
-      expect(deal['note_retour'], 'Inspection effectuée');
+      expect(deal['note_retour'], 'Inspection effectuee');
       expect(deal['frais_supplementaires'], 50.0);
       expect(deal['retour_par'], 1);
       expect(vehicule['kilometrage'], 42350);
