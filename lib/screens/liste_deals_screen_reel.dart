@@ -4,6 +4,7 @@ import '../database/database_helper.dart';
 import '../models/deal.dart';
 import '../models/utilisateur.dart';
 import '../services/deal_service.dart';
+import 'historique_paiements_screen.dart';
 import 'liste_deals_screen.dart';
 import 'retour_vehicule_screen_reel.dart';
 
@@ -59,6 +60,16 @@ class ListeDealsScreenReel extends StatelessWidget {
 
     return ListeDealsScreen(
       charger: chargerListeDeals,
+      onPaiements: (context, ligne) => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => HistoriquePaiementsScreen(
+            dealId: ligne.deal.id!,
+            client: ligne.client,
+            vehicule: ligne.vehicule,
+            utilisateurId: utilisateurId,
+          ),
+        ),
+      ),
       onRetour: (context, ligne) => Navigator.of(context).push<bool>(
         MaterialPageRoute(
           builder: (_) => RetourVehiculeScreenReel(

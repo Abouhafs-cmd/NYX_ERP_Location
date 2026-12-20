@@ -156,6 +156,7 @@ class ListeDealsScreen extends StatefulWidget {
     this.onAnnuler,
     this.onModifierDates,
     this.onCorrigerMontant,
+    this.onPaiements,
   });
 
   final Future<List<LigneDeal>> Function() charger;
@@ -168,6 +169,8 @@ class ListeDealsScreen extends StatefulWidget {
   })? onModifierDates;
   final Future<void> Function(LigneDeal ligne, double montant)?
       onCorrigerMontant;
+  final Future<void> Function(BuildContext context, LigneDeal ligne)?
+      onPaiements;
 
   @override
   State<ListeDealsScreen> createState() => _ListeDealsScreenState();
@@ -349,6 +352,20 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
     }
   }
 
+  Future<void> _ouvrirPaiements(LigneDeal ligne) async {
+    final ouvrir = widget.onPaiements;
+    if (ouvrir == null || _actionEnCours) return;
+
+    setState(() => _actionEnCours = true);
+    try {
+      await ouvrir(context, ligne);
+    } catch (_) {
+      if (mounted) _message('Impossible d’ouvrir les paiements.');
+    } finally {
+      if (mounted) setState(() => _actionEnCours = false);
+    }
+  }
+
   Widget _carte(LigneDeal ligne) {
     final deal = ligne.deal;
     final couleur = _couleur(deal.etat);
@@ -410,6 +427,13 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
                         ? null
                         : () => _ouvrirCorrectionMontant(ligne),
                     child: const Text('Corriger le montant'),
+                  ),
+                if (deal.id != null && widget.onPaiements != null)
+                  TextButton(
+                    onPressed: _actionEnCours
+                        ? null
+                        : () => _ouvrirPaiements(ligne),
+                    child: const Text('Paiements'),
                   ),
                 if (annulationPossible)
                   TextButton(
