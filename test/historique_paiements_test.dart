@@ -60,7 +60,7 @@ void main() {
       'etat': 'EN_COURS',
     });
 
-    final paiements = PaiementService(db, peutGererPaiements: (_) async => false);
+    final paiements = PaiementService(db, peutGererPaiements: (_) async => true);
     await paiements.enregistrer(1, 400, 'carte', 1);
     final service = HistoriquePaiementsService(db);
 
@@ -96,3 +96,5 @@ void main() {
     );
   });
 }
+
+
