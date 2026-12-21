@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:nyx_erp_location/ui/nyx_layout.dart';
 
 import '../database/database_helper.dart';
 import '../models/deal.dart';
@@ -69,8 +70,10 @@ class _RetourVehiculeScreenReelState extends State<RetourVehiculeScreenReel> {
     if (solde == null || dealId == null || utilisateurId == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Retour du véhicule')),
-        body: const Center(
-          child: Text('Sélectionnez un Deal en cours avec un compte actif.'),
+        body: NyxBackdrop(
+          child: const Center(
+            child: Text('Sélectionnez un Deal en cours avec un compte actif.'),
+          ),
         ),
       );
     }
@@ -80,23 +83,27 @@ class _RetourVehiculeScreenReelState extends State<RetourVehiculeScreenReel> {
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: NyxBackdrop(
+              child: Center(child: CircularProgressIndicator()),
+            ),
           );
         }
 
         if (snapshot.hasError) {
           return Scaffold(
             appBar: AppBar(title: const Text('Retour du véhicule')),
-            body: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Impossible de lire le solde.'),
-                  TextButton(
-                    onPressed: () => setState(_chargerSolde),
-                    child: const Text('Réessayer'),
-                  ),
-                ],
+            body: NyxBackdrop(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Impossible de lire le solde.'),
+                    TextButton(
+                      onPressed: () => setState(_chargerSolde),
+                      child: const Text('Réessayer'),
+                    ),
+                  ],
+                ),
               ),
             ),
           );

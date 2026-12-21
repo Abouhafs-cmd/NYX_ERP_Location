@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nyx_erp_location/ui/nyx_theme.dart';
+import 'package:nyx_erp_location/ui/nyx_layout.dart';
 
 import '../../database/client_repository.dart';
 import '../../models/client.dart';
@@ -165,7 +167,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: erreur ? Colors.red : Colors.green,
+        backgroundColor: erreur ? NyxColors.errorToast : NyxColors.successToast,
       ),
     );
   }
@@ -179,7 +181,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
           children: [
             const Row(
               children: [
-                Icon(Icons.directions_car, color: Colors.blue),
+                Icon(Icons.directions_car, color: NyxColors.accent),
                 SizedBox(width: 8),
                 Text(
                   'Véhicule sélectionné',
@@ -291,158 +293,180 @@ class _CreationDealPageState extends State<CreationDealPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Nouveau contrat')),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Création d’un Deal',
-                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
-                ),
+      body: NyxBackdrop(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 820),
+            child: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Création d’un Deal',
+                        style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+                      ),
 
-                const SizedBox(height: 8),
+                      const SizedBox(height: 8),
 
-                Text(
-                  'Utilisateur : ${widget.utilisateur.nomComplet}',
-                  style: TextStyle(color: Colors.grey.shade600),
-                ),
+                      Text(
+                        'Utilisateur : ${widget.utilisateur.nomComplet}',
+                        style: TextStyle(color: NyxColors.muted),
+                      ),
 
-                const SizedBox(height: 22),
+                      const SizedBox(height: 22),
 
-                _buildVehicleInfo(),
+                      _buildVehicleInfo(),
 
-                const SizedBox(height: 22),
+                      const SizedBox(height: 22),
 
-                const Text(
-                  'Client',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-
-                const SizedBox(height: 12),
-
-                _buildClientSelector(),
-
-                const SizedBox(height: 24),
-
-                const Text(
-                  'Période de location',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-
-                const SizedBox(height: 12),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => _choisirDate(true),
+                      NyxPanel(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text('Début'),
-                            const SizedBox(height: 6),
-                            Text(_formatDate(_debut)),
+                            const Text(
+                              'Client',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+
+                            const SizedBox(height: 12),
+
+                            _buildClientSelector(),
                           ],
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      const SizedBox(height: 24),
 
-                    const SizedBox(width: 12),
-
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => _choisirDate(false),
+                      NyxPanel(
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text('Retour'),
-                            const SizedBox(height: 6),
-                            Text(_formatDate(_fin)),
+                            const Text(
+                              'Période de location',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+
+                            const SizedBox(height: 12),
+
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => _choisirDate(true),
+                                    child: Column(
+                                      children: [
+                                        const Text('Début'),
+                                        const SizedBox(height: 6),
+                                        Text(_formatDate(_debut)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+
+                                const SizedBox(width: 12),
+
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => _choisirDate(false),
+                                    child: Column(
+                                      children: [
+                                        const Text('Retour'),
+                                        const SizedBox(height: 6),
+                                        Text(_formatDate(_fin)),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 20),
+
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text(
+                                'Location directe',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
+                              subtitle: const Text('Sinon, créer une réservation.'),
+                              value: _locationDirecte,
+                              onChanged: (value) {
+                                setState(() {
+                                  _locationDirecte = value;
+                                });
+                              },
+                            ),
                           ],
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
 
-                const SizedBox(height: 20),
+                      Card(
+                        color: NyxColors.raised,
+                        child: Padding(
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            children: [
+                              const Text(
+                                'Montant estimé',
+                                style: TextStyle(fontWeight: FontWeight.w600),
+                              ),
 
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'Location directe',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: const Text('Sinon, créer une réservation.'),
-                  value: _locationDirecte,
-                  onChanged: (value) {
-                    setState(() {
-                      _locationDirecte = value;
-                    });
-                  },
-                ),
+                              const SizedBox(height: 8),
 
-                const SizedBox(height: 16),
+                              Text(
+                                _formatMontant(_montantEstime),
+                                style: const TextStyle(
+                                  fontSize: 25,
+                                  fontWeight: FontWeight.bold,
+                                  color: NyxColors.accent,
+                                ),
+                              ),
 
-                Card(
-                  color: Colors.blue.shade50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Column(
-                      children: [
-                        const Text(
-                          'Montant estimé',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
+                              const SizedBox(height: 6),
 
-                        const SizedBox(height: 8),
-
-                        Text(
-                          _formatMontant(_montantEstime),
-                          style: const TextStyle(
-                            fontSize: 25,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blue,
+                              const Text(
+                                'Le montant définitif sera enregistré '
+                                'dans le Deal.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ],
                           ),
                         ),
+                      ),
 
-                        const SizedBox(height: 6),
+                      const SizedBox(height: 26),
 
-                        const Text(
-                          'Le montant définitif sera enregistré '
-                          'dans le Deal.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12),
+                      SizedBox(
+                        height: 52,
+                        child: ElevatedButton.icon(
+                          onPressed: _isLoading ? null : _ouvrirEcranDeal,
+                          icon: _isLoading
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: NyxColors.onAction,
+                                  ),
+                                )
+                              : const Icon(Icons.check_circle_outline),
+                          label: Text(
+                            _isLoading ? 'Ouverture…' : 'Continuer vers le Deal',
+                          ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-
-                const SizedBox(height: 26),
-
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: _isLoading ? null : _ouvrirEcranDeal,
-                    icon: _isLoading
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.check_circle_outline),
-                    label: Text(
-                      _isLoading ? 'Ouverture…' : 'Continuer vers le Deal',
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

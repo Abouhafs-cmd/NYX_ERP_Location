@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:nyx_erp_location/ui/nyx_layout.dart';
 
 import '../database/database_helper.dart';
 import '../models/deal.dart';
@@ -51,7 +52,9 @@ class ListeDealsScreenReel extends StatelessWidget {
     if (utilisateurId == null || !utilisateur.actif) {
       return Scaffold(
         appBar: AppBar(title: const Text('Liste des Deals')),
-        body: const Center(child: Text('Un compte actif est requis.')),
+        body: NyxBackdrop(
+          child: const Center(child: Text('Un compte actif est requis.')),
+        ),
       );
     }
 

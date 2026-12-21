@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:nyx_erp_location/ui/nyx_theme.dart';
+import 'package:nyx_erp_location/ui/nyx_layout.dart';
 
 import '../../models/deal.dart';
 import '../../models/enums.dart';
@@ -132,7 +134,7 @@ class _AccueilPageState extends State<AccueilPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Contrat créé avec succès.'),
-        backgroundColor: Colors.green,
+        backgroundColor: NyxColors.successToast,
       ),
     );
   }
@@ -166,13 +168,13 @@ class _AccueilPageState extends State<AccueilPage> {
   Color _statutColor(StatutVehicule statut) {
     switch (statut) {
       case StatutVehicule.disponible:
-        return Colors.green;
+        return NyxColors.green;
       case StatutVehicule.reserve:
-        return Colors.orange;
+        return NyxColors.amber;
       case StatutVehicule.loue:
-        return Colors.red;
+        return NyxColors.red;
       case StatutVehicule.indisponible:
-        return Colors.grey;
+        return NyxColors.muted;
     }
   }
 
@@ -194,7 +196,7 @@ class _AccueilPageState extends State<AccueilPage> {
           children: [
             Text(
               label,
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              style: const TextStyle(fontSize: 12, color: NyxColors.muted),
             ),
             const SizedBox(height: 8),
             Row(
@@ -216,6 +218,71 @@ class _AccueilPageState extends State<AccueilPage> {
     );
   }
 
+  Widget _statistique({
+    required IconData icon,
+    required String label,
+    required int nombre,
+    required Color couleur,
+    required Color fond,
+  }) {
+    return NyxPanel(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: fond,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: couleur, size: 26),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('$nombre', style: TextStyle(
+                  color: couleur, fontSize: 26, fontWeight: FontWeight.bold,
+                )),
+                Text(label, style: const TextStyle(
+                  fontSize: 13, color: NyxColors.muted,
+                )),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _indicateurs(int total, int disponibles) {
+    final cartes = <Widget>[
+      _statistique(icon: Icons.directions_car_rounded, label: 'Flotte totale',
+        nombre: total, couleur: NyxColors.accent, fond: NyxColors.selected),
+      _statistique(icon: Icons.check_circle_outline, label: 'Disponibles',
+        nombre: disponibles, couleur: NyxColors.green, fond: NyxColors.greenSurface),
+      _statistique(icon: Icons.event_busy, label: 'Non disponibles',
+        nombre: total - disponibles, couleur: NyxColors.amber, fond: NyxColors.amberSurface),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) => box.maxWidth >= 680
+          ? Row(children: [
+              for (var i = 0; i < cartes.length; i++) ...[
+                if (i > 0) const SizedBox(width: 12),
+                Expanded(child: cartes[i]),
+              ],
+            ])
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var i = 0; i < cartes.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                cartes[i],
+              ],
+            ]),
+    );
+  }
+
   Widget _buildVehicleCard(VehiculeStatut item) {
     final vehicule = item.vehicule;
 
@@ -226,7 +293,7 @@ class _AccueilPageState extends State<AccueilPage> {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
-      color: selected ? Colors.blue.shade50 : null,
+      color: selected ? NyxColors.selected : NyxColors.surface,
       child: InkWell(
         onTap: available
             ? () {
@@ -243,13 +310,13 @@ class _AccueilPageState extends State<AccueilPage> {
                 height: 58,
                 width: 58,
                 decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
+                  color: NyxColors.raised,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
                   Icons.directions_car_rounded,
                   size: 32,
-                  color: Colors.blue,
+                  color: NyxColors.accent,
                 ),
               ),
               const SizedBox(width: 14),
@@ -268,7 +335,7 @@ class _AccueilPageState extends State<AccueilPage> {
                     Text(
                       vehicule.immatriculation,
                       style: TextStyle(
-                        color: Colors.grey.shade600,
+                        color: NyxColors.muted,
                         fontSize: 13,
                       ),
                     ),
@@ -304,11 +371,15 @@ class _AccueilPageState extends State<AccueilPage> {
                   ),
                   const SizedBox(height: 8),
                   if (selected)
-                    const Icon(Icons.check_circle, color: Colors.blue)
-                  else if (!available)
+                    const Icon(Icons.check_circle, color: NyxColors.accent)
+                  else if (available)
+                    const Text('Sélectionner', style: TextStyle(
+                      color: NyxColors.accent, fontWeight: FontWeight.w600,
+                    ))
+                  else
                     const Icon(
                       Icons.lock_outline,
-                      color: Colors.grey,
+                      color: NyxColors.muted,
                       size: 19,
                     ),
                 ],
@@ -343,7 +414,7 @@ class _AccueilPageState extends State<AccueilPage> {
     );
 
     return Card(
-      color: Colors.blue.shade50,
+      color: NyxColors.raised,
       child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -351,7 +422,7 @@ class _AccueilPageState extends State<AccueilPage> {
           children: [
             const Row(
               children: [
-                Icon(Icons.check_circle, color: Colors.green),
+                Icon(Icons.check_circle, color: NyxColors.green),
                 SizedBox(width: 8),
                 Text(
                   'Véhicule sélectionné',
@@ -379,7 +450,7 @@ class _AccueilPageState extends State<AccueilPage> {
                   '${montant.toStringAsFixed(2)} DH',
                   style: const TextStyle(
                     fontSize: 18,
-                    color: Colors.blue,
+                    color: NyxColors.accent,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -388,7 +459,7 @@ class _AccueilPageState extends State<AccueilPage> {
             const SizedBox(height: 6),
             Text(
               'Estimation provisoire, hors frais supplémentaires.',
-              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+              style: TextStyle(fontSize: 11, color: NyxColors.muted),
             ),
             const SizedBox(height: 18),
             SizedBox(
@@ -399,7 +470,7 @@ class _AccueilPageState extends State<AccueilPage> {
                 label: const Text('Créer un contrat'),
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  backgroundColor: Colors.blue,
+                  backgroundColor: NyxColors.action,
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -430,7 +501,7 @@ class _AccueilPageState extends State<AccueilPage> {
               padding: const EdgeInsets.all(24),
               child: Column(
                 children: [
-                  const Icon(Icons.error_outline, size: 45, color: Colors.red),
+                  const Icon(Icons.error_outline, size: 45, color: NyxColors.red),
                   const SizedBox(height: 10),
                   const Text(
                     'Impossible de charger les véhicules.',
@@ -458,7 +529,7 @@ class _AccueilPageState extends State<AccueilPage> {
                   Icon(
                     Icons.directions_car_outlined,
                     size: 50,
-                    color: Colors.grey,
+                    color: NyxColors.muted,
                   ),
                   SizedBox(height: 12),
                   Text('Aucun véhicule disponible dans la base.'),
@@ -473,12 +544,12 @@ class _AccueilPageState extends State<AccueilPage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '$disponibles véhicule(s) disponible(s) '
-              'sur ${vehicules.length}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 14),
+            _indicateurs(vehicules.length, disponibles),
+            const SizedBox(height: 22),
+            const Text('Parc automobile', style: TextStyle(
+              fontSize: 19, fontWeight: FontWeight.bold,
+            )),
+            const SizedBox(height: 10),
             ...vehicules.map(_buildVehicleCard),
             if (_selectedVehicleId != null) ...[
               const SizedBox(height: 12),
@@ -494,13 +565,27 @@ class _AccueilPageState extends State<AccueilPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('NYX ERP Location'),
+        title: const FittedBox(fit: BoxFit.scaleDown, child: Text('NYX ERP Location')),
         actions: [
-          IconButton(
-            tooltip: 'Liste des Deals',
-            onPressed: _ouvrirListeDeals,
-            icon: const Icon(Icons.list_alt),
-          ),
+          if (MediaQuery.sizeOf(context).width < 500)
+            IconButton(
+              tooltip: 'Liste des Deals',
+              onPressed: _ouvrirListeDeals,
+              icon: const Icon(Icons.list_alt),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: FilledButton.icon(
+                onPressed: _ouvrirListeDeals,
+                icon: const Icon(Icons.list_alt),
+                label: const Text('Liste des Deals'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: NyxColors.action,
+                  foregroundColor: NyxColors.onAction,
+                ),
+              ),
+            ),
           IconButton(
             tooltip: 'Actualiser',
             onPressed: _actualiser,
@@ -508,56 +593,63 @@ class _AccueilPageState extends State<AccueilPage> {
           ),
         ],
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Bonjour ${widget.utilisateur.nomComplet} 👋',
-                style: const TextStyle(
-                  fontSize: 23,
-                  fontWeight: FontWeight.bold,
+      body: NyxBackdrop(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    NyxWelcome(
+                      greeting: 'Bonjour ${widget.utilisateur.nomComplet}',
+                      role: widget.utilisateur.estAdmin
+                          ? 'Espace Administrateur'
+                          : 'Espace Employé',
+                    ),
+                    const SizedBox(height: 20),
+                    NyxPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Disponibilité des véhicules',
+                            style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Choisissez la période de location pour consulter '
+                            'les véhicules disponibles.',
+                            style: TextStyle(color: NyxColors.muted, fontSize: 13),
+                          ),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: [
+                              _buildDateSelector(
+                                label: 'Date de début',
+                                date: _debut,
+                                onPressed: _choisirDebut,
+                              ),
+                              const SizedBox(width: 12),
+                              _buildDateSelector(
+                                label: 'Date de retour',
+                                date: _fin,
+                                onPressed: _choisirFin,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    _buildVehicleList(),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                widget.utilisateur.estAdmin
-                    ? 'Espace Administrateur'
-                    : 'Espace Employé',
-                style: TextStyle(color: Colors.grey.shade600),
-              ),
-              const SizedBox(height: 28),
-              const Text(
-                'Disponibilité des véhicules',
-                style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Choisissez la période de location pour consulter '
-                'les véhicules disponibles.',
-                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  _buildDateSelector(
-                    label: 'Date de début',
-                    date: _debut,
-                    onPressed: _choisirDebut,
-                  ),
-                  const SizedBox(width: 12),
-                  _buildDateSelector(
-                    label: 'Date de retour',
-                    date: _fin,
-                    onPressed: _choisirFin,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 28),
-              _buildVehicleList(),
-            ],
+            ),
           ),
         ),
       ),

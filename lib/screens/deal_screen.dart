@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:nyx_erp_location/ui/nyx_theme.dart';
+import 'package:nyx_erp_location/ui/nyx_layout.dart';
 import 'package:intl/intl.dart';
 
 import '../services/alerte_service.dart';
@@ -202,92 +204,132 @@ class _DealScreenState extends State<DealScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Nouveau Deal')),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ListTile(
-                title: const Text('Client'),
-                subtitle: Text(widget.client),
-              ),
-              ListTile(
-                title: const Text('Véhicule'),
-                subtitle: Text(widget.vehicule),
-              ),
-              ListTile(
-                title: Text(
-                  widget.estLocation
-                      ? 'Période de location'
-                      : 'Période de réservation',
-                ),
-                subtitle: Text(
-                  '${formatDate.format(widget.debut)} au '
-                  '${formatDate.format(widget.fin)}',
-                ),
-              ),
-              const Divider(),
-              ListTile(title: Text('Montant total : ${_argent(montant)}')),
-              ListTile(title: Text('Total payé : ${_argent(totalPaye)}')),
-              ListTile(title: Text('Solde restant : ${_argent(solde)}')),
-              for (final alerte in alertes)
-                Card(
-                  color: Colors.orange.shade50,
-                  child: ListTile(
-                    leading: const Icon(
-                      Icons.warning_amber,
-                      color: Colors.deepOrange,
-                    ),
-                    title: Text(alerte),
+      body: NyxBackdrop(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                NyxPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.person_outline),
+                        title: const Text('Client'),
+                        subtitle: Text(widget.client),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.directions_car_outlined),
+                        title: const Text('Véhicule'),
+                        subtitle: Text(widget.vehicule),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.date_range),
+                        title: Text(
+                          widget.estLocation
+                              ? 'Période de location'
+                              : 'Période de réservation',
+                        ),
+                        subtitle: Text(
+                          '${formatDate.format(widget.debut)} au '
+                          '${formatDate.format(widget.fin)}',
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _controleMontant,
-                enabled: !_lectureSeule,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
+                const SizedBox(height: 12),
+                NyxPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(title: Text('Montant total : ${_argent(montant)}')),
+                      ListTile(title: Text('Total payé : ${_argent(totalPaye)}')),
+                      ListTile(
+                        leading: const Icon(Icons.account_balance_wallet_outlined, color: NyxColors.accent),
+                        title: Text(
+                          'Solde restant : ${_argent(solde)}',
+                          style: const TextStyle(
+                            color: NyxColors.accent, fontSize: 19, fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                decoration: InputDecoration(
-                  labelText: 'Montant du paiement (DH)',
-                  errorText: _erreurMontant,
+                const SizedBox(height: 12),
+                for (final alerte in alertes)
+                  Card(
+                    color: NyxColors.amberSurface,
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.warning_amber,
+                        color: NyxColors.amber,
+                      ),
+                      title: Text(alerte),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                NyxPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: _controleMontant,
+                        enabled: !_lectureSeule,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: 'Montant du paiement (DH)',
+                          errorText: _erreurMontant,
+                        ),
+                        onSubmitted: (_) => _ajouterPaiement(),
+                      ),
+                      const SizedBox(height: 10),
+                      DropdownButton<String>(
+                        isExpanded: true,
+                        dropdownColor: NyxColors.surface,
+                        value: _mode,
+                        items: const [
+                          DropdownMenuItem(value: 'Espèces', child: Text('Espèces')),
+                          DropdownMenuItem(value: 'Carte', child: Text('Carte')),
+                        ],
+                        onChanged: _lectureSeule
+                            ? null
+                            : (mode) {
+                                if (mode != null) {
+                                  setState(() => _mode = mode);
+                                }
+                              },
+                      ),
+                      const SizedBox(height: 10),
+                      FilledButton(
+                        onPressed: _lectureSeule ? null : _ajouterPaiement,
+                        child: const Text('Ajouter le paiement'),
+                      ),
+                    ],
+                  ),
                 ),
-                onSubmitted: (_) => _ajouterPaiement(),
-              ),
-              DropdownButton<String>(
-                value: _mode,
-                items: const [
-                  DropdownMenuItem(value: 'Espèces', child: Text('Espèces')),
-                  DropdownMenuItem(value: 'Carte', child: Text('Carte')),
-                ],
-                onChanged: _lectureSeule
-                    ? null
-                    : (mode) {
-                        if (mode != null) {
-                          setState(() => _mode = mode);
-                        }
-                      },
-              ),
-              FilledButton(
-                onPressed: _lectureSeule ? null : _ajouterPaiement,
-                child: const Text('Ajouter le paiement'),
-              ),
-              for (final paiement in _paiements)
-                ListTile(
-                  title: Text(_argent(paiement.centimes)),
-                  subtitle: Text(paiement.mode),
+                const SizedBox(height: 12),
+                for (final paiement in _paiements)
+                  ListTile(
+                    title: Text(_argent(paiement.centimes)),
+                    subtitle: Text(paiement.mode),
+                  ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: _lectureSeule ? null : () => _officialiser(alertes),
+                  child: Text(
+                    _dealId == null
+                        ? (_enCours ? 'Enregistrement…' : 'Officialiser')
+                        : 'Deal n° $_dealId officialisé',
+                  ),
                 ),
-              const SizedBox(height: 16),
-              OutlinedButton(
-                onPressed: _lectureSeule ? null : () => _officialiser(alertes),
-                child: Text(
-                  _dealId == null
-                      ? (_enCours ? 'Enregistrement…' : 'Officialiser')
-                      : 'Deal n° $_dealId officialisé',
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

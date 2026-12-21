@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:nyx_erp_location/ui/nyx_theme.dart';
+import 'package:nyx_erp_location/ui/nyx_layout.dart';
 import 'package:intl/intl.dart';
 
 import '../database/database_helper.dart';
@@ -108,12 +110,25 @@ class _HistoriquePaiementsScreenState extends State<HistoriquePaiementsScreen> {
 
     return Card(
       child: ListTile(
-        title: Text(montant),
+        leading: Icon(
+          paiement['mode'] == 'CARTE' ? Icons.credit_card : Icons.payments_outlined,
+          color: annule ? NyxColors.muted : NyxColors.accent,
+        ),
+        title: Text(
+          montant,
+          style: TextStyle(
+            fontWeight: FontWeight.w700,
+            color: annule ? NyxColors.muted : NyxColors.text,
+          ),
+        ),
         subtitle: Text(
           date == null ? mode : '$mode · ${_formatDate.format(date.toLocal())}',
         ),
         trailing: annule
-            ? const Chip(label: Text('Annulé'))
+            ? const Chip(
+                label: Text('Annulé', style: TextStyle(color: NyxColors.red)),
+                backgroundColor: NyxColors.redSurface,
+              )
             : peutAnnuler
                 ? TextButton(
                     onPressed: _annulationEnCours
@@ -143,54 +158,68 @@ class _HistoriquePaiementsScreenState extends State<HistoriquePaiementsScreen> {
             ),
           ],
         ),
-        body: FutureBuilder<HistoriquePaiements>(
-          future: _chargement,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              final message = snapshot.error is PermissionRefuseeException
-                  ? 'Un compte actif est requis.'
-                  : 'Impossible de charger les paiements.';
-              return Center(child: Text(message));
-            }
+        body: NyxBackdrop(
+          child: FutureBuilder<HistoriquePaiements>(
+            future: _chargement,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (snapshot.hasError) {
+                final message = snapshot.error is PermissionRefuseeException
+                    ? 'Un compte actif est requis.'
+                    : 'Impossible de charger les paiements.';
+                return Center(child: Text(message));
+              }
 
-            final historique = snapshot.requireData;
-            return Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: Column(
-                  children: [
-                    ListTile(
-                      title: Text(widget.client),
-                      subtitle: Text(widget.vehicule),
-                    ),
-                    ListTile(
-                      title: const Text('Solde restant'),
-                      trailing: Text(
-                        '${historique.solde.toStringAsFixed(2)} DH',
-                      ),
-                    ),
-                    Expanded(
-                      child: historique.paiements.isEmpty
-                          ? const Center(
-                              child: Text('Aucun paiement enregistré.'),
-                            )
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(12),
-                              itemCount: historique.paiements.length,
-                              itemBuilder: (context, index) => _cartePaiement(
-                                historique.paiements[index],
-                                historique.peutAnnuler,
+              final historique = snapshot.requireData;
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 900),
+                  child: Column(
+                    children: [
+                      NyxPanel(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ListTile(
+                              leading: const Icon(Icons.person_outline),
+                              title: Text(widget.client),
+                              subtitle: Text(widget.vehicule),
+                            ),
+                            ListTile(
+                              title: const Text('Solde restant'),
+                              trailing: Text(
+                                '${historique.solde.toStringAsFixed(2)} DH',
+                                style: const TextStyle(
+                                  color: NyxColors.accent, fontSize: 18, fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                    ),
-                  ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: historique.paiements.isEmpty
+                            ? const Center(
+                                child: Text('Aucun paiement enregistré.'),
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.all(12),
+                                itemCount: historique.paiements.length,
+                                itemBuilder: (context, index) => _cartePaiement(
+                                  historique.paiements[index],
+                                  historique.peutAnnuler,
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

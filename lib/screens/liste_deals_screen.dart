@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:nyx_erp_location/ui/nyx_theme.dart';
+import 'package:nyx_erp_location/ui/nyx_layout.dart';
 import 'package:intl/intl.dart';
 
 import '../models/deal.dart';
@@ -199,11 +201,11 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
     EtatDeal.annulee => 'Annulée',
   };
 
-  MaterialColor _couleur(EtatDeal etat) => switch (etat) {
-    EtatDeal.reservee => Colors.blue,
-    EtatDeal.enCours => Colors.orange,
-    EtatDeal.terminee => Colors.green,
-    EtatDeal.annulee => Colors.red,
+  Color _couleur(EtatDeal etat) => switch (etat) {
+    EtatDeal.reservee => NyxColors.accent,
+    EtatDeal.enCours => NyxColors.amber,
+    EtatDeal.terminee => NyxColors.green,
+    EtatDeal.annulee => NyxColors.red,
   };
 
   String _date(DateTime date) => _formatDate.format(date.toLocal());
@@ -379,36 +381,63 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(ligne.client),
+              leading: Container(
+                width: 46, height: 46,
+                decoration: BoxDecoration(
+                  color: couleur.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Icon(Icons.description_outlined, color: couleur),
+              ),
+              trailing: IconButton(
+                tooltip: 'Détails du Deal',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () => _afficherDetail(ligne),
+              ),
+              title: Text(ligne.client, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(
                 '${ligne.vehicule}\n'
                 '${_date(deal.dateDebut)} → ${_date(deal.dateFin)}',
               ),
               onTap: () => _afficherDetail(ligne),
             ),
+            Padding(
+              padding: const EdgeInsets.only(top: 2, bottom: 8),
+              child: Text(
+                '${deal.montantTotal.toStringAsFixed(2)} DH',
+                style: const TextStyle(
+                  color: NyxColors.accent, fontSize: 16, fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const Divider(),
+            const SizedBox(height: 4),
             Wrap(
               spacing: 8,
+              runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Chip(
                   label: Text(
                     _libelle(deal.etat),
-                    style: TextStyle(color: couleur.shade900),
+                    style: TextStyle(color: couleur, fontWeight: FontWeight.w600),
                   ),
-                  backgroundColor: couleur.shade50,
+                  backgroundColor: couleur.withValues(alpha: 0.12),
+                  side: BorderSide(color: couleur.withValues(alpha: 0.45)),
                 ),
                 if (retourPossible)
-                  TextButton(
+                  FilledButton.icon(
                     onPressed: _actionEnCours
                         ? null
                         : () => _ouvrirRetour(ligne),
-                    child: const Text('Retour du véhicule'),
+                    icon: const Icon(Icons.assignment_return_outlined, size: 18),
+                    label: const Text('Retour du véhicule'),
                   ),
                 if (dealModifiable && widget.onModifierDates != null)
                   TextButton(
@@ -429,11 +458,12 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
                     child: const Text('Corriger le montant'),
                   ),
                 if (deal.id != null && widget.onPaiements != null)
-                  TextButton(
+                  OutlinedButton.icon(
                     onPressed: _actionEnCours
                         ? null
                         : () => _ouvrirPaiements(ligne),
-                    child: const Text('Paiements'),
+                    icon: const Icon(Icons.payment, size: 18),
+                    label: const Text('Paiements'),
                   ),
                 if (annulationPossible)
                   TextButton(
@@ -461,72 +491,74 @@ class _ListeDealsScreenState extends State<ListeDealsScreen> {
           ),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 760),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Tous'),
-                      selected: _filtre == null,
-                      onSelected: (_) => setState(() => _filtre = null),
-                    ),
-                    for (final etat in EtatDeal.values)
+      body: NyxBackdrop(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 900),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
                       ChoiceChip(
-                        label: Text(_libelle(etat)),
-                        selected: _filtre == etat,
-                        onSelected: (_) => setState(() => _filtre = etat),
+                        label: const Text('Tous'),
+                        selected: _filtre == null,
+                        onSelected: (_) => setState(() => _filtre = null),
                       ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: FutureBuilder<List<LigneDeal>>(
-                  future: _chargement,
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState != ConnectionState.done) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    if (snapshot.hasError) {
-                      return Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('Impossible de charger les Deals.'),
-                            TextButton(
-                              onPressed: _rafraichir,
-                              child: const Text('Réessayer'),
-                            ),
-                          ],
+                      for (final etat in EtatDeal.values)
+                        ChoiceChip(
+                          label: Text(_libelle(etat)),
+                          selected: _filtre == etat,
+                          onSelected: (_) => setState(() => _filtre = etat),
                         ),
-                      );
-                    }
-                    final lignes = snapshot.requireData
-                        .where(
-                          (ligne) =>
-                              _filtre == null || ligne.deal.etat == _filtre,
-                        )
-                        .toList(growable: false);
-                    if (lignes.isEmpty) {
-                      return const Center(
-                        child: Text('Aucun Deal dans cet état.'),
-                      );
-                    }
-                    return ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                      itemCount: lignes.length,
-                      itemBuilder: (context, index) => _carte(lignes[index]),
-                    );
-                  },
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: FutureBuilder<List<LigneDeal>>(
+                    future: _chargement,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (snapshot.hasError) {
+                        return Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('Impossible de charger les Deals.'),
+                              TextButton(
+                                onPressed: _rafraichir,
+                                child: const Text('Réessayer'),
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+                      final lignes = snapshot.requireData
+                          .where(
+                            (ligne) =>
+                                _filtre == null || ligne.deal.etat == _filtre,
+                          )
+                          .toList(growable: false);
+                      if (lignes.isEmpty) {
+                        return const Center(
+                          child: Text('Aucun Deal dans cet état.'),
+                        );
+                      }
+                      return ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        itemCount: lignes.length,
+                        itemBuilder: (context, index) => _carte(lignes[index]),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -686,7 +718,7 @@ class _DialogueModificationDatesState
                 const SizedBox(height: 8),
                 Text(
                   'Le permis du client expire avant la nouvelle fin.',
-                  style: TextStyle(color: Colors.deepOrange.shade800),
+                  style: TextStyle(color: NyxColors.amber),
                 ),
               ],
               if (erreur != null) ...[
