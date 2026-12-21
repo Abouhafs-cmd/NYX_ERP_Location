@@ -8,6 +8,7 @@ import '../../models/deal.dart';
 import '../../models/utilisateur.dart';
 import '../../models/vehicule.dart';
 import '../../screens/deal_screen_reel.dart';
+import '../../services/tarification_service.dart';
 
 class CreationDealPage extends StatefulWidget {
   const CreationDealPage({
@@ -31,6 +32,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
   final _formKey = GlobalKey<FormState>();
 
   final ClientRepository _clientRepository = ClientRepository();
+  final TarificationService _tarificationService = TarificationService();
 
   late DateTime _debut;
   late DateTime _fin;
@@ -60,7 +62,10 @@ class _CreationDealPageState extends State<CreationDealPage> {
     final jour = date.day.toString().padLeft(2, '0');
     final mois = date.month.toString().padLeft(2, '0');
 
-    return '$jour/$mois/${date.year}';
+    final heure = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+
+    return '$jour/$mois/${date.year} $heure:$minute';
   }
 
   String _formatMontant(double montant) {
@@ -69,7 +74,6 @@ class _CreationDealPageState extends State<CreationDealPage> {
 
   Future<void> _choisirDate(bool choisirDebut) async {
     final today = DateTime.now();
-
     final minimum = DateTime(today.year, today.month, today.day);
 
     final picked = await showDatePicker(
@@ -86,22 +90,28 @@ class _CreationDealPageState extends State<CreationDealPage> {
 
     setState(() {
       if (choisirDebut) {
-        _debut = DateTime(picked.year, picked.month, picked.day);
+        _debut = DateTime(
+          picked.year, picked.month, picked.day, _debut.hour, _debut.minute,
+        );
 
         if (!_fin.isAfter(_debut)) {
           _fin = _debut.add(const Duration(days: 1));
         }
       } else {
-        _fin = DateTime(picked.year, picked.month, picked.day);
+        _fin = DateTime(
+          picked.year, picked.month, picked.day, _fin.hour, _fin.minute,
+        );
       }
     });
   }
 
   double get _montantEstime {
-    final minutes = _fin.difference(_debut).inMinutes;
-    final jours = minutes <= 0 ? 0 : (minutes + 1439) ~/ 1440;
-
-    return widget.vehicule.tarifJournalier * jours;
+    if (!_fin.isAfter(_debut)) return 0;
+    return _tarificationService.calculerMontant(
+      widget.vehicule.tarifJournalier,
+      _debut,
+      _fin,
+    );
   }
 
   Future<void> _ouvrirEcranDeal() async {
@@ -130,7 +140,10 @@ class _CreationDealPageState extends State<CreationDealPage> {
     }
 
     if (!widget.utilisateur.actif) {
-      _afficherMessage('Votre compte utilisateur est inactif.', erreur: true);
+      _afficherMessage(
+        'Votre compte utilisateur est inactif.',
+        erreur: true,
+      );
       return;
     }
 
@@ -189,18 +202,16 @@ class _CreationDealPageState extends State<CreationDealPage> {
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
-
             Text(
               '${widget.vehicule.marque} ${widget.vehicule.modele}',
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-
             Text('Immatriculation : ${widget.vehicule.immatriculation}'),
-
             const SizedBox(height: 8),
-
             Text(
               'Tarif journalier : '
               '${_formatMontant(widget.vehicule.tarifJournalier)}',
@@ -262,7 +273,9 @@ class _CreationDealPageState extends State<CreationDealPage> {
           decoration: InputDecoration(
             labelText: 'Sélectionner un client',
             prefixIcon: const Icon(Icons.person_outline),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
           items: clients.map((client) {
             return DropdownMenuItem<Client>(
@@ -339,7 +352,6 @@ class _CreationDealPageState extends State<CreationDealPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
                       const SizedBox(height: 24),
 
                       NyxPanel(
@@ -404,7 +416,6 @@ class _CreationDealPageState extends State<CreationDealPage> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
                       const SizedBox(height: 16),
 
                       Card(

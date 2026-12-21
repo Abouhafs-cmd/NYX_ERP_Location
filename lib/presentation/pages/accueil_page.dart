@@ -10,6 +10,8 @@ import '../../models/vehicule_statut.dart';
 import '../../screens/liste_deals_screen_reel.dart';
 import '../../services/disponibilite_service.dart';
 import '../../services/tarification_service.dart';
+import 'clients/client_list_page.dart';
+import 'vehicules/vehicule_list_page.dart';
 import 'creation_deal_page.dart';
 
 class AccueilPage extends StatefulWidget {
@@ -22,9 +24,11 @@ class AccueilPage extends StatefulWidget {
 }
 
 class _AccueilPageState extends State<AccueilPage> {
-  final DisponibiliteService _disponibiliteService = DisponibiliteService();
+  final DisponibiliteService _disponibiliteService =
+      DisponibiliteService();
 
-  final TarificationService _tarificationService = TarificationService();
+  final TarificationService _tarificationService =
+      TarificationService();
 
   late DateTime _debut;
   late DateTime _fin;
@@ -32,21 +36,31 @@ class _AccueilPageState extends State<AccueilPage> {
   late Future<List<VehiculeStatut>> _vehiculesFuture;
 
   int? _selectedVehicleId;
+  bool _rechercheEffectuee = true;
 
   @override
   void initState() {
     super.initState();
 
-    final today = DateTime.now();
+    final now = DateTime.now();
 
-    _debut = DateTime(today.year, today.month, today.day);
+    _debut = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      9,
+    );
+
     _fin = _debut.add(const Duration(days: 1));
 
     _vehiculesFuture = _chargerVehicules();
   }
 
   Future<List<VehiculeStatut>> _chargerVehicules() {
-    return _disponibiliteService.vehiculesPourPeriode(_debut, _fin);
+    return _disponibiliteService.vehiculesPourPeriode(
+      _debut,
+      _fin,
+    );
   }
 
   String _formatDate(DateTime date) {
@@ -56,13 +70,35 @@ class _AccueilPageState extends State<AccueilPage> {
     return '$day/$month/${date.year}';
   }
 
+  String _formatDateHeure(DateTime date) {
+    final heure = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+
+    return '${_formatDate(date)} $heure:$minute';
+  }
+
+  void _afficherMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: NyxColors.errorToast,
+      ),
+    );
+  }
+
   Future<void> _choisirDebut() async {
     final today = DateTime.now();
-    final minimumDate = DateTime(today.year, today.month, today.day);
+    final minimumDate = DateTime(
+      today.year,
+      today.month,
+      today.day,
+    );
 
     final picked = await showDatePicker(
       context: context,
-      initialDate: _debut.isBefore(minimumDate) ? minimumDate : _debut,
+      initialDate: _debut.isBefore(minimumDate)
+          ? minimumDate
+          : _debut,
       firstDate: minimumDate,
       lastDate: DateTime(2100),
       helpText: 'Choisir la date de début',
@@ -72,24 +108,38 @@ class _AccueilPageState extends State<AccueilPage> {
 
     if (picked == null || !mounted) return;
 
+    final nouveauDebut = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      _debut.hour,
+      _debut.minute,
+    );
+
     setState(() {
-      _debut = DateTime(picked.year, picked.month, picked.day);
+      _debut = nouveauDebut;
 
       if (!_fin.isAfter(_debut)) {
-        _fin = _debut.add(const Duration(days: 1));
+        _fin = _debut.add(const Duration(hours: 1));
       }
 
       _selectedVehicleId = null;
-      _vehiculesFuture = _chargerVehicules();
+      _rechercheEffectuee = false;
     });
   }
 
   Future<void> _choisirFin() async {
-    final minimumDate = _debut.add(const Duration(days: 1));
+    final minimumDate = DateTime(
+      _debut.year,
+      _debut.month,
+      _debut.day,
+    );
 
     final picked = await showDatePicker(
       context: context,
-      initialDate: _fin.isBefore(minimumDate) ? minimumDate : _fin,
+      initialDate: _fin.isBefore(minimumDate)
+          ? minimumDate
+          : _fin,
       firstDate: minimumDate,
       lastDate: DateTime(2100),
       helpText: 'Choisir la date de retour',
@@ -99,19 +149,129 @@ class _AccueilPageState extends State<AccueilPage> {
 
     if (picked == null || !mounted) return;
 
-    setState(() {
-      _fin = DateTime(picked.year, picked.month, picked.day);
+    final nouvelleFin = DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      _fin.hour,
+      _fin.minute,
+    );
 
+    if (!nouvelleFin.isAfter(_debut)) {
+      _afficherMessage(
+        'La date de retour doit être après le début de location.',
+      );
+      return;
+    }
+
+    setState(() {
+      _fin = nouvelleFin;
       _selectedVehicleId = null;
-      _vehiculesFuture = _chargerVehicules();
+      _rechercheEffectuee = false;
+    });
+  }
+
+  Future<void> _choisirHeureDebut() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_debut),
+      helpText: 'Choisir l’heure de début',
+      cancelText: 'Annuler',
+      confirmText: 'Confirmer',
+    );
+
+    if (picked == null || !mounted) return;
+
+    final nouveauDebut = DateTime(
+      _debut.year,
+      _debut.month,
+      _debut.day,
+      picked.hour,
+      picked.minute,
+    );
+
+    if (!_fin.isAfter(nouveauDebut)) {
+      _afficherMessage(
+        'L’heure de début doit être avant le retour.',
+      );
+      return;
+    }
+
+    setState(() {
+      _debut = nouveauDebut;
+      _selectedVehicleId = null;
+      _rechercheEffectuee = false;
+    });
+  }
+
+  Future<void> _choisirHeureFin() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_fin),
+      helpText: 'Choisir l’heure de retour',
+      cancelText: 'Annuler',
+      confirmText: 'Confirmer',
+    );
+
+    if (picked == null || !mounted) return;
+
+    final nouvelleFin = DateTime(
+      _fin.year,
+      _fin.month,
+      _fin.day,
+      picked.hour,
+      picked.minute,
+    );
+
+    if (!nouvelleFin.isAfter(_debut)) {
+      _afficherMessage(
+        'L’heure de retour doit être après le début.',
+      );
+      return;
+    }
+
+    setState(() {
+      _fin = nouvelleFin;
+      _selectedVehicleId = null;
+      _rechercheEffectuee = false;
     });
   }
 
   void _actualiser() {
+    if (!_fin.isAfter(_debut)) {
+      _afficherMessage(
+        'La période de location est invalide.',
+      );
+      return;
+    }
+
     setState(() {
       _selectedVehicleId = null;
+      _rechercheEffectuee = true;
       _vehiculesFuture = _chargerVehicules();
     });
+  }
+
+  Future<void> _ouvrirClients() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => const ClientListPage(),
+      ),
+    );
+  }
+
+  Future<void> _ouvrirVehicules() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => const VehiculeListPage(),
+      ),
+    );
+
+    if (!mounted) return;
+
+    _actualiser();
   }
 
   Future<void> _ouvrirCreationDeal(Vehicule vehicule) async {
@@ -143,7 +303,9 @@ class _AccueilPageState extends State<AccueilPage> {
     await Navigator.push<void>(
       context,
       MaterialPageRoute<void>(
-        builder: (_) => ListeDealsScreenReel(utilisateur: widget.utilisateur),
+        builder: (_) => ListeDealsScreenReel(
+          utilisateur: widget.utilisateur,
+        ),
       ),
     );
 
@@ -181,13 +343,17 @@ class _AccueilPageState extends State<AccueilPage> {
   Widget _buildDateSelector({
     required String label,
     required DateTime date,
+    required IconData icon,
     required VoidCallback onPressed,
   }) {
     return Expanded(
       child: OutlinedButton(
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+          padding: const EdgeInsets.symmetric(
+            vertical: 14,
+            horizontal: 8,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -202,12 +368,17 @@ class _AccueilPageState extends State<AccueilPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.calendar_month, size: 18),
+                Icon(icon, size: 18),
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    _formatDate(date),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    icon == Icons.access_time
+                        ? TimeOfDay.fromDateTime(date).format(context)
+                        : _formatDate(date),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -286,7 +457,8 @@ class _AccueilPageState extends State<AccueilPage> {
   Widget _buildVehicleCard(VehiculeStatut item) {
     final vehicule = item.vehicule;
 
-    final selected = vehicule.id != null && vehicule.id == _selectedVehicleId;
+    final selected = vehicule.id != null &&
+        vehicule.id == _selectedVehicleId;
 
     final available = item.estDisponible && vehicule.id != null;
 
@@ -342,7 +514,9 @@ class _AccueilPageState extends State<AccueilPage> {
                     const SizedBox(height: 6),
                     Text(
                       '${vehicule.tarifJournalier.toStringAsFixed(2)} DH / jour',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -357,7 +531,8 @@ class _AccueilPageState extends State<AccueilPage> {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: _statutColor(item.statut).withValues(alpha: 0.12),
+                      color: _statutColor(item.statut)
+                          .withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -391,7 +566,9 @@ class _AccueilPageState extends State<AccueilPage> {
     );
   }
 
-  Widget _buildSelectedVehicle(List<VehiculeStatut> vehicules) {
+  Widget _buildSelectedVehicle(
+    List<VehiculeStatut> vehicules,
+  ) {
     VehiculeStatut? selected;
 
     for (final item in vehicules) {
@@ -433,10 +610,16 @@ class _AccueilPageState extends State<AccueilPage> {
             const SizedBox(height: 12),
             Text(
               '${vehicule.marque} ${vehicule.modele}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
-            Text('Du ${_formatDate(_debut)} au ${_formatDate(_fin)}'),
+            Text(
+              'Du ${_formatDateHeure(_debut)} '
+              'au ${_formatDateHeure(_fin)}',
+            ),
             const SizedBox(height: 12),
             const Divider(),
             Row(
@@ -485,13 +668,49 @@ class _AccueilPageState extends State<AccueilPage> {
   }
 
   Widget _buildVehicleList() {
+    if (!_rechercheEffectuee) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            children: [
+              const Icon(
+                Icons.search,
+                size: 42,
+                color: NyxColors.accent,
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Période modifiée',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Appuyez sur Rechercher pour consulter '
+                'les disponibilités.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: NyxColors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return FutureBuilder<List<VehiculeStatut>>(
       future: _vehiculesFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Padding(
             padding: EdgeInsets.all(40),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(
+              child: CircularProgressIndicator(),
+            ),
           );
         }
 
@@ -532,14 +751,15 @@ class _AccueilPageState extends State<AccueilPage> {
                     color: NyxColors.muted,
                   ),
                   SizedBox(height: 12),
-                  Text('Aucun véhicule disponible dans la base.'),
+                  Text('Aucun véhicule dans la base.'),
                 ],
               ),
             ),
           );
         }
 
-        final disponibles = vehicules.where((v) => v.estDisponible).length;
+        final disponibles =
+            vehicules.where((v) => v.estDisponible).length;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -567,7 +787,17 @@ class _AccueilPageState extends State<AccueilPage> {
       appBar: AppBar(
         title: const FittedBox(fit: BoxFit.scaleDown, child: Text('NYX ERP Location')),
         actions: [
-          if (MediaQuery.sizeOf(context).width < 500)
+          IconButton(
+            tooltip: 'Gestion des clients',
+            onPressed: _ouvrirClients,
+            icon: const Icon(Icons.people_alt_outlined),
+          ),
+          IconButton(
+            tooltip: 'Gestion des véhicules',
+            onPressed: _ouvrirVehicules,
+            icon: const Icon(Icons.directions_car_outlined),
+          ),
+          if (MediaQuery.sizeOf(context).width < 680)
             IconButton(
               tooltip: 'Liste des Deals',
               onPressed: _ouvrirListeDeals,
@@ -626,20 +856,64 @@ class _AccueilPageState extends State<AccueilPage> {
                             style: TextStyle(color: NyxColors.muted, fontSize: 13),
                           ),
                           const SizedBox(height: 18),
+                          // Date et heure de début
                           Row(
                             children: [
                               _buildDateSelector(
-                                label: 'Date de début',
+                                label: 'Début',
                                 date: _debut,
+                                icon: Icons.calendar_month,
                                 onPressed: _choisirDebut,
                               ),
                               const SizedBox(width: 12),
                               _buildDateSelector(
-                                label: 'Date de retour',
-                                date: _fin,
-                                onPressed: _choisirFin,
+                                label: 'Heure début',
+                                date: _debut,
+                                icon: Icons.access_time,
+                                onPressed: _choisirHeureDebut,
                               ),
                             ],
+                          ),
+
+                          const SizedBox(height: 12),
+
+                          // Date et heure de retour
+                          Row(
+                            children: [
+                              _buildDateSelector(
+                                label: 'Retour',
+                                date: _fin,
+                                icon: Icons.calendar_month,
+                                onPressed: _choisirFin,
+                              ),
+                              const SizedBox(width: 12),
+                              _buildDateSelector(
+                                label: 'Heure retour',
+                                date: _fin,
+                                icon: Icons.access_time,
+                                onPressed: _choisirHeureFin,
+                              ),
+                            ],
+                          ),
+
+                          const SizedBox(height: 16),
+
+                          // Bouton de recherche
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: _actualiser,
+                              icon: const Icon(Icons.search),
+                              label: const Text('Rechercher'),
+                              style: ElevatedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(vertical: 15),
+                                backgroundColor: NyxColors.action,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),
