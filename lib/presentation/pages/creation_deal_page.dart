@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../database/client_repository.dart';
@@ -6,6 +7,7 @@ import '../../models/deal.dart';
 import '../../models/utilisateur.dart';
 import '../../models/vehicule.dart';
 import '../../screens/deal_screen_reel.dart';
+import '../../services/tarification_service.dart';
 
 class CreationDealPage extends StatefulWidget {
   const CreationDealPage({
@@ -29,6 +31,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
   final _formKey = GlobalKey<FormState>();
 
   final ClientRepository _clientRepository = ClientRepository();
+  final TarificationService _tarificationService = TarificationService();
 
   late DateTime _debut;
   late DateTime _fin;
@@ -67,7 +70,6 @@ class _CreationDealPageState extends State<CreationDealPage> {
 
   Future<void> _choisirDate(bool choisirDebut) async {
     final today = DateTime.now();
-
     final minimum = DateTime(today.year, today.month, today.day);
 
     final picked = await showDatePicker(
@@ -96,10 +98,11 @@ class _CreationDealPageState extends State<CreationDealPage> {
   }
 
   double get _montantEstime {
-    final minutes = _fin.difference(_debut).inMinutes;
-    final jours = minutes <= 0 ? 0 : (minutes + 1439) ~/ 1440;
-
-    return widget.vehicule.tarifJournalier * jours;
+    return _tarificationService.calculerMontant(
+      widget.vehicule.tarifJournalier,
+      _debut,
+      _fin,
+    );
   }
 
   Future<void> _ouvrirEcranDeal() async {
@@ -128,7 +131,10 @@ class _CreationDealPageState extends State<CreationDealPage> {
     }
 
     if (!widget.utilisateur.actif) {
-      _afficherMessage('Votre compte utilisateur est inactif.', erreur: true);
+      _afficherMessage(
+        'Votre compte utilisateur est inactif.',
+        erreur: true,
+      );
       return;
     }
 
@@ -187,18 +193,16 @@ class _CreationDealPageState extends State<CreationDealPage> {
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
-
             Text(
               '${widget.vehicule.marque} ${widget.vehicule.modele}',
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-
             Text('Immatriculation : ${widget.vehicule.immatriculation}'),
-
             const SizedBox(height: 8),
-
             Text(
               'Tarif journalier : '
               '${_formatMontant(widget.vehicule.tarifJournalier)}',
@@ -260,7 +264,9 @@ class _CreationDealPageState extends State<CreationDealPage> {
           decoration: InputDecoration(
             labelText: 'Sélectionner un client',
             prefixIcon: const Icon(Icons.person_outline),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
           items: clients.map((client) {
             return DropdownMenuItem<Client>(
@@ -301,40 +307,31 @@ class _CreationDealPageState extends State<CreationDealPage> {
               children: [
                 const Text(
                   'Création d’un Deal',
-                  style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-
                 const SizedBox(height: 8),
-
                 Text(
                   'Utilisateur : ${widget.utilisateur.nomComplet}',
                   style: TextStyle(color: Colors.grey.shade600),
                 ),
-
                 const SizedBox(height: 22),
-
                 _buildVehicleInfo(),
-
                 const SizedBox(height: 22),
-
                 const Text(
                   'Client',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
-
                 const SizedBox(height: 12),
-
                 _buildClientSelector(),
-
                 const SizedBox(height: 24),
-
                 const Text(
                   'Période de location',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
-
                 const SizedBox(height: 12),
-
                 Row(
                   children: [
                     Expanded(
@@ -349,9 +346,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
                         ),
                       ),
                     ),
-
                     const SizedBox(width: 12),
-
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => _choisirDate(false),
@@ -366,9 +361,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
                     ),
                   ],
                 ),
-
                 const SizedBox(height: 20),
-
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text(
@@ -383,9 +376,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
                     });
                   },
                 ),
-
                 const SizedBox(height: 16),
-
                 Card(
                   color: Colors.blue.shade50,
                   child: Padding(
@@ -396,9 +387,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
                           'Montant estimé',
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
-
                         const SizedBox(height: 8),
-
                         Text(
                           _formatMontant(_montantEstime),
                           style: const TextStyle(
@@ -407,9 +396,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
                             color: Colors.blue,
                           ),
                         ),
-
                         const SizedBox(height: 6),
-
                         const Text(
                           'Le montant définitif sera enregistré '
                           'dans le Deal.',
@@ -420,9 +407,7 @@ class _CreationDealPageState extends State<CreationDealPage> {
                     ),
                   ),
                 ),
-
                 const SizedBox(height: 26),
-
                 SizedBox(
                   height: 52,
                   child: ElevatedButton.icon(
