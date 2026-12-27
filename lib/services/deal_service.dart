@@ -6,7 +6,9 @@ import 'disponibilite_service.dart';
 import 'tarification_service.dart';
 import '../database/database_helper.dart';
 import 'exceptions.dart';
+
 import 'package:sqflite/sqflite.dart';
+
 import '../models/utilisateur.dart';
 import '../models/outils_db.dart';
 
@@ -17,13 +19,12 @@ class DealService {
   DealService({
     TarificationService? tarification,
     DisponibiliteService? disponibilite,
-  })  : _tarification = tarification ?? TarificationService(),
-        _disponibilite = disponibilite ?? DisponibiliteService();
+  }) : _tarification = tarification ?? TarificationService(),
+       _disponibilite = disponibilite ?? DisponibiliteService();
 
-  /// Construit un Deal (sans l'enregistrer) : le tarif est figé (RG-15)
-  /// et le montant calculé (RG-14).
-  /// [locationDirecte] : vrai = créé directement En cours (RG-08),
-  /// faux = réservation.
+  /// Construit un Deal sans l'enregistrer.
+  /// Le tarif est figé (RG-15) et le montant calculé (RG-14).
+  /// [locationDirecte] détermine l'état initial du Deal (RG-08).
   Deal preparer({
     required Vehicule vehicule,
     required Client client,
@@ -35,6 +36,7 @@ class DealService {
     if (!fin.isAfter(debut)) {
       throw ArgumentError('La date de fin doit être après la date de début.');
     }
+
     return Deal(
       vehiculeId: vehicule.id!,
       clientId: client.id!,
@@ -45,16 +47,16 @@ class DealService {
       dateFinInitiale: fin,
       tarifJournalier: vehicule.tarifJournalier,
       montantTotal: _tarification.calculerMontant(
-          vehicule.tarifJournalier, debut, fin),
+        vehicule.tarifJournalier,
+        debut,
+        fin,
+      ),
       etat: locationDirecte ? EtatDeal.enCours : EtatDeal.reservee,
     );
   }
-    /// Alertes non bloquantes à afficher avant d'officialiser (RG-07, RG-10).
-  /// [totalPaye] : somme des paiements déjà enregistrés pour ce Deal.
-  /// Alertes non bloquantes à afficher avant d'officialiser (RG-07, RG-10).
-  /// [totalPaye] : somme des paiements déjà enregistrés pour ce Deal.
-  /// [pourLocation] : vrai quand on transforme une réservation en location
-  /// (le Deal est encore à l'état Réservée à ce moment-là).
+
+  /// Renvoie les alertes non bloquantes (RG-07, RG-10).
+  /// [pourLocation] permet de vérifier une réservation avant sa transformation.
   List<String> alertes(
     Deal deal,
     Client client, {
@@ -63,12 +65,10 @@ class DealService {
   }) {
     final messages = <String>[];
 
-    // RG-07 : le permis expire avant la fin prévue
     if (client.expirationPermis.isBefore(deal.dateFin)) {
       messages.add('Le permis du client expire avant la fin de la location.');
     }
 
-    // RG-10 : location (ou transformation en location) sans paiement intégral
     if ((deal.etat == EtatDeal.enCours || pourLocation) &&
         totalPaye < deal.montantTotal + deal.fraisSupplementaires) {
       messages.add('Le paiement intégral n\'est pas encore enregistré.');
@@ -76,9 +76,13 @@ class DealService {
 
     return messages;
   }
-    /// Enregistre le Deal après avoir revérifié, dans la même transaction,
-  /// que le véhicule est libre (RG-01). Renvoie le Deal avec son id.
-  Future<Deal> officialiser(Deal deal) async {
+
+  /// Vérifie la disponibilité et enregistre le Deal dans une transaction.
+  /// [enregistrerPaiements] reçoit cette transaction et l'id du Deal.
+  Future<Deal> officialiser(
+    Deal deal, {
+    Future<void> Function(Transaction txn, int dealId)? enregistrerPaiements,
+  }) async {
     final db = await DatabaseHelper.instance.database;
 
     return db.transaction<Deal>((txn) async {
@@ -88,17 +92,25 @@ class DealService {
         deal.dateFin,
         executor: txn,
       );
+
       if (!libre) {
         throw ChevauchementException(
-            'Ce véhicule n\'est pas disponible sur cette période.');
+          'Ce véhicule n\'est pas disponible sur cette période.',
+        );
       }
 
       final id = await txn.insert('deal', deal.toMap()..remove('id'));
+
+      if (enregistrerPaiements != null) {
+        await enregistrerPaiements(txn, id);
+      }
+
       final lignes = await txn.query('deal', where: 'id = ?', whereArgs: [id]);
       return Deal.fromMap(lignes.first);
     });
   }
-    /// Transitions autorisées (RG-08). Terminée et Annulée sont finales.
+
+  /// Transitions autorisées (RG-08). Terminée et Annulée sont finales.
   static const Map<EtatDeal, Set<EtatDeal>> _transitionsAutorisees = {
     EtatDeal.reservee: {EtatDeal.enCours, EtatDeal.annulee},
     EtatDeal.enCours: {EtatDeal.terminee},
@@ -106,35 +118,50 @@ class DealService {
 
   static String _libelle(EtatDeal e) {
     switch (e) {
-      case EtatDeal.reservee: return 'Réservée';
-      case EtatDeal.enCours:  return 'En cours';
-      case EtatDeal.terminee: return 'Terminée';
-      case EtatDeal.annulee:  return 'Annulée';
+      case EtatDeal.reservee:
+        return 'Réservée';
+      case EtatDeal.enCours:
+        return 'En cours';
+      case EtatDeal.terminee:
+        return 'Terminée';
+      case EtatDeal.annulee:
+        return 'Annulée';
     }
   }
 
-  /// Lance TransitionInterditeException si le passage n'est pas autorisé.
   void verifierTransition(EtatDeal de, EtatDeal vers) {
     final permis = _transitionsAutorisees[de] ?? const <EtatDeal>{};
+
     if (!permis.contains(vers)) {
       throw TransitionInterditeException(
-          'Impossible de passer de « ${_libelle(de)} » à « ${_libelle(vers)} ».');
+        'Impossible de passer de « ${_libelle(de)} » à « ${_libelle(vers)} ».',
+      );
     }
   }
-    /// Lit l'état actuel d'un Deal (à utiliser dans une transaction).
+
   Future<EtatDeal> _etatActuel(DatabaseExecutor txn, int dealId) async {
-    final r = await txn.query('deal',
-        columns: ['etat'], where: 'id = ?', whereArgs: [dealId]);
-    if (r.isEmpty) throw ArgumentError('Deal introuvable : $dealId');
-    return etatDepuisDb(r.first['etat'] as String);
+    final lignes = await txn.query(
+      'deal',
+      columns: ['etat'],
+      where: 'id = ?',
+      whereArgs: [dealId],
+    );
+
+    if (lignes.isEmpty) {
+      throw ArgumentError('Deal introuvable : $dealId');
+    }
+
+    return etatDepuisDb(lignes.first['etat'] as String);
   }
 
-  /// Réservée -> En cours : le client récupère le véhicule (RG-08, RG-10).
+  /// Réservée -> En cours : le client récupère le véhicule.
   Future<void> transformerEnLocation(int dealId) async {
     final db = await DatabaseHelper.instance.database;
+
     await db.transaction((txn) async {
       final etat = await _etatActuel(txn, dealId);
       verifierTransition(etat, EtatDeal.enCours);
+
       await txn.update(
         'deal',
         {'etat': etatVersDb(EtatDeal.enCours)},
@@ -144,23 +171,32 @@ class DealService {
     });
   }
 
-  /// Réservée -> Annulée, réservé aux utilisateurs ayant P4 (RG-11).
-  /// L'administrateur a toutes les permissions (RG-25).
+  /// Réservée -> Annulée, avec la permission P4 (RG-11).
   Future<void> annuler(int dealId, int utilisateurId) async {
     final db = await DatabaseHelper.instance.database;
+
     await db.transaction((txn) async {
-      final lignes = await txn.query('utilisateur',
-          where: 'id = ?', whereArgs: [utilisateurId]);
-      if (lignes.isEmpty) throw PermissionRefuseeException();
+      final lignes = await txn.query(
+        'utilisateur',
+        where: 'id = ?',
+        whereArgs: [utilisateurId],
+      );
+
+      if (lignes.isEmpty) {
+        throw PermissionRefuseeException();
+      }
+
       final user = Utilisateur.fromMap(lignes.first);
       if (!user.actif || !(user.estAdmin || user.p4AnnulerDeal)) {
         throw PermissionRefuseeException(
-            'Seul un employé disposant de la permission d\'annulation '
-            'peut annuler une réservation.');
+          'Seul un employé disposant de la permission d\'annulation '
+          'peut annuler une réservation.',
+        );
       }
 
       final etat = await _etatActuel(txn, dealId);
       verifierTransition(etat, EtatDeal.annulee);
+
       await txn.update(
         'deal',
         {'etat': etatVersDb(EtatDeal.annulee)},
@@ -169,8 +205,9 @@ class DealService {
       );
     });
   }
-    /// Enregistre le retour d'un Deal En cours (RG-21).
-  /// Sans la permission P1, [fraisSupplementaires] est ignoré (reste à 0).
+
+  /// Enregistre le retour d'un Deal En cours (RG-21).
+  /// Sans la permission P1, les frais supplémentaires restent à 0.
   Future<void> enregistrerRetour(
     int dealId,
     int kmRetour, {
@@ -182,27 +219,44 @@ class DealService {
     if (kmRetour < 0) {
       throw ArgumentError('Le kilométrage ne peut pas être négatif.');
     }
+
     if (fraisSupplementaires < 0) {
-      throw ArgumentError('Les frais supplémentaires ne peuvent pas être négatifs.');
+      throw ArgumentError(
+        'Les frais supplémentaires ne peuvent pas être négatifs.',
+      );
     }
 
     final db = await DatabaseHelper.instance.database;
-    await db.transaction((txn) async {
-      final lignes =
-          await txn.query('deal', where: 'id = ?', whereArgs: [dealId]);
-      if (lignes.isEmpty) throw ArgumentError('Deal introuvable : $dealId');
-      final deal = Deal.fromMap(lignes.first);
 
-      // Seul un Deal En cours peut être rendu (RG-08, RG-21)
+    await db.transaction((txn) async {
+      final lignes = await txn.query(
+        'deal',
+        where: 'id = ?',
+        whereArgs: [dealId],
+      );
+
+      if (lignes.isEmpty) {
+        throw ArgumentError('Deal introuvable : $dealId');
+      }
+
+      final deal = Deal.fromMap(lignes.first);
       verifierTransition(deal.etat, EtatDeal.terminee);
 
-      final users = await txn.query('utilisateur',
-          where: 'id = ?', whereArgs: [utilisateurId]);
-      if (users.isEmpty) throw PermissionRefuseeException();
-      final user = Utilisateur.fromMap(users.first);
-      if (!user.actif) throw PermissionRefuseeException();
+      final users = await txn.query(
+        'utilisateur',
+        where: 'id = ?',
+        whereArgs: [utilisateurId],
+      );
 
-      // Frais supplémentaires : réservés à P1 (l'administrateur a tout)
+      if (users.isEmpty) {
+        throw PermissionRefuseeException();
+      }
+
+      final user = Utilisateur.fromMap(users.first);
+      if (!user.actif) {
+        throw PermissionRefuseeException();
+      }
+
       final peutSaisirFrais = user.estAdmin || user.p1Montants;
       final frais = peutSaisirFrais ? fraisSupplementaires : 0.0;
 
@@ -232,11 +286,13 @@ class DealService {
   /// Pour un Deal En cours, seule la date de fin peut changer (prolongation).
   /// Le montant est recalculé avec le tarif figé (RG-15) ; il remplace
   /// une éventuelle correction manuelle (RG-16).
+  /// [permisIgnore] trace la confirmation malgré l'alerte de permis (RG-07).
   Future<Deal> modifierDates(
     int dealId,
     DateTime nouveauDebut,
-    DateTime nouvelleFin,
-  ) async {
+    DateTime nouvelleFin, {
+    bool permisIgnore = false,
+  }) async {
     if (!nouvelleFin.isAfter(nouveauDebut)) {
       throw ArgumentError('La date de fin doit être après la date de début.');
     }
@@ -282,6 +338,7 @@ class DealService {
           'montant_modifie': 0,
           'montant_modifie_par': null,
           'montant_modifie_le': null,
+          if (permisIgnore) 'permis_ignore': 1,
         },
         where: 'id = ?',
         whereArgs: [dealId],
